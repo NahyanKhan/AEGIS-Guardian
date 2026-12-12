@@ -1,0 +1,10 @@
+{
+  "host": "127.0.0.1",
+  "game_to_service_port": 9001,
+  "service_to_game_port": 9002,
+  "protocol_version": 1,
+  "predict_timeout_ms": 50,
+  "narrate_timeout_ms": 5000,
+  "heartbeat_timeout_s": 15,
+  "ready_timeout_s": 90
+}

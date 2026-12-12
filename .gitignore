@@ -1,0 +1,14 @@
+.godot/
+venv/
+.venv/
+env/
+/dist/ai_service/python/
+/ai_service/models/*
+!/ai_service/models/.gitkeep
+/ai_service/cache/*
+!/ai_service/cache/.gitkeep
+/dist/
+__pycache__/
+*.pyc
+*.log
+*.pid
