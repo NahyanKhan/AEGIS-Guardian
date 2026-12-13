@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="AEGIS: Guardian Protocol"
-run/main_scene="res://main.tscn"
+run/main_scene="res://game/Main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 run/max_fps=60
 
@@ -22,6 +22,7 @@ PlayerState="*res://game/autoload/PlayerState.gd"
 EnemyFactory="*res://game/autoload/EnemyFactory.gd"
 AILink="*res://game/autoload/AILink.gd"
 MissionManager="*res://game/autoload/MissionManager.gd"
+AudioManager="*res://game/autoload/AudioManager.gd"
 
 [display]
 

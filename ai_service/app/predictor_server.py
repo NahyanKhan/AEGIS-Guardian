@@ -8,9 +8,11 @@ import uvicorn
 if __package__:
     from . import predictor_schema as spec
     from .predictor_runtime import PredictorRuntime
+    from .udp_bridge import UDPBridge
 else:
     import predictor_schema as spec
     from predictor_runtime import PredictorRuntime
+    from udp_bridge import UDPBridge
 
 
 @asynccontextmanager
@@ -18,7 +20,8 @@ async def lifespan(app: FastAPI):
     spec.raise_priority()
     app.state.runtime = PredictorRuntime()
     try:
-        yield
+        with UDPBridge(app.state.runtime):
+            yield
     finally:
         del app.state.runtime
 

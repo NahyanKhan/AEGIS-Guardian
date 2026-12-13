@@ -84,6 +84,13 @@ class PredictorRuntime:
                 "p95_ms": float(np.percentile(times, 95)) if times else 0.0,
             }
 
+    def warm_worker(self):
+        """Prime a new inference thread without counting synthetic traffic as game calls."""
+        with self._lock:
+            outputs = self._request.infer(np.zeros(spec.SHAPE, dtype=np.float32))
+            for index in (0, 1):
+                softmax(outputs[index]).tolist()
+
     def predict_batch(self, enemies: list[dict]) -> dict:
         with self._lock:
             active = enemies[:spec.BATCH_SIZE]

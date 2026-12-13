@@ -11,9 +11,9 @@ from threading import Event, Thread
 from time import monotonic
 
 if __package__:
-    from .app.telemetry import PORTS, ROOT, URLS, get_system_telemetry, read_health
+    from .app.telemetry import CONFIG, PORTS, ROOT, URLS, get_system_telemetry, read_health
 else:
-    from app.telemetry import PORTS, ROOT, URLS, get_system_telemetry, read_health
+    from app.telemetry import CONFIG, PORTS, ROOT, URLS, get_system_telemetry, read_health
 
 
 def ready(health):
@@ -59,6 +59,8 @@ def guard_windows_children():
 
 
 def check_ports():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind((CONFIG["udp_predict_host"], CONFIG["udp_predict_port"]))
     if len(set(PORTS.values())) != len(PORTS):
         raise ValueError("Predictor and narrator require distinct ports")
     for name, port in PORTS.items():
@@ -79,7 +81,8 @@ def print_banner(states):
     services = " | ".join(
         f"{name.capitalize()} {URLS[name]} ({state['device']})" for name, state in states.items()
     )
-    print(f"AEGIS AI READY | {services} | RAM {ram}", flush=True)
+    udp = f"{CONFIG['udp_predict_host']}:{CONFIG['udp_predict_port']}"
+    print(f"AEGIS AI READY | {services} | UDP {udp} | RAM {ram}", flush=True)
 
 
 def stop_children(children):

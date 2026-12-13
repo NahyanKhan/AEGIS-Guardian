@@ -4,6 +4,8 @@
   "service_to_game_port": 9002,
   "predictor_port": 9001,
   "predictor_device": "NPU",
+  "udp_predict_host": "127.0.0.1",
+  "udp_predict_port": 5005,
   "narrator_port": 9002,
   "narrator_device": "GPU",
   "narrator_model_gpu": "ai_service/models/qwen_1.5b_int4",
