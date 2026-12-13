@@ -11,8 +11,10 @@ import uvicorn
 
 if __package__:
     from .narrator_runtime import NarratorRuntime, narrator_config
+    from .telemetry import get_system_telemetry, read_health
 else:
     from narrator_runtime import NarratorRuntime, narrator_config
+    from telemetry import get_system_telemetry, read_health
 
 
 class NarrationRequest(BaseModel):
@@ -31,6 +33,7 @@ class SwitchRequest(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    get_system_telemetry()  # Prime the CPU interval and start the background WMI query.
     runtime = await asyncio.to_thread(NarratorRuntime)
     app.state.runtime = runtime
     try:
@@ -45,6 +48,16 @@ app = FastAPI(lifespan=lifespan)
 @app.get("/health")
 async def health(request: Request):
     return request.app.state.runtime.health()
+
+
+@app.get("/telemetry")
+async def telemetry(request: Request):
+    predictor = await asyncio.to_thread(read_health, "predictor")
+    return {
+        "system": get_system_telemetry(),
+        "predictor": predictor,
+        "narrator": request.app.state.runtime.health(),
+    }
 
 
 @app.post("/narrate")
