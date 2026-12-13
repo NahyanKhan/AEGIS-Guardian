@@ -51,7 +51,6 @@ func _ready() -> void:
 	animator = player.character_animator
 	player.combat.damaged.connect(_report.bind(true))
 	player.combat.landed.connect(_report.bind(false))
-	animator.reboot_finished.connect(_restart_arena, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
 
 
 func _resize_debug() -> void:
@@ -150,14 +149,6 @@ func _report(hit: Hit, incoming: bool) -> void:
 	_last_hit = "%s  %.1f  %s" % ["Taken" if incoming else "Dealt", hit.damage, result]
 
 
-func _restart_arena() -> void:
-	player.stats.hp = player.stats.max_hp
-	player.stats.energy = 0.0
-	var result := get_tree().reload_current_scene()
-	if result != OK:
-		push_error("Could not reload TestArena: " + error_string(result))
-
-
 func _spawn_enemy(kind: String) -> void:
 	var index := factory.active_count()
 	if index >= Factory.MAX_ACTIVE_ENEMIES:
@@ -234,6 +225,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_P:
+				player.combat.hold_block(false)
+				$UpgradeOverlay.open(player.stats)
+				get_viewport().set_input_as_handled()
+			KEY_O: player.stats.add_data_shards(100)
 			KEY_TAB, KEY_F1: $Debug.visible = not $Debug.visible
 			KEY_G: player.stats.add_energy(50.0)
 			KEY_B: _spawn_boss("boss_titan")
@@ -292,6 +288,7 @@ func _process(delta: float) -> void:
 		"ON" if c.hurtbox.is_blocking else "OFF", "INVULNERABLE" if c.action == c.Action.DODGE else "OFF", c.cooldown]
 	readout.text += "\nLast hit   " + _last_hit
 	readout.text += "\nClick to capture | Esc release | Shift sprint | J jump"
+	readout.text += "\n[F/MMB] Lock-On   [P] Upgrades   [O] +100 Shards"
 	readout.text += "\nLMB/X light | RMB/Y heavy | Space/A dodge | Q/LB block"
 	readout.text += "\nT guard swing | H dummies | K shake | 9 faction"
 	readout.text += "\nEnemies %d / 8   Intent %s   %s" % [

@@ -23,6 +23,11 @@ signal damaged(hit: Hit)
 signal landed(hit: Hit)
 signal defeated
 signal surge_released(radius: float)
+signal feedback(at: Vector3, amount: float, kind: String)
+const REBOOT_TIME := 3.0
+var reboot_left := 0.0
+var protection := 0.0
+var _base: Array[float] = []
 
 ## Zero selects the role default. Any positive override is respected.
 @export var max_hp := 0.0
@@ -82,7 +87,25 @@ func _ready() -> void:
 
 
 func locked() -> bool:
-	return hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE, Action.SPECIAL]
+	return reboot_left > 0 or hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE, Action.SPECIAL]
+
+
+func apply_upgrades(stats: Stats) -> void:
+	if _base.is_empty():
+		_base.assign([light_damage, heavy_damage, special_damage, dodge_cooldown, stamina_regen])
+	max_hp = stats.max_hp
+	hp = stats.hp
+	light_damage = _base[0] * stats.get_damage_multiplier()
+	heavy_damage = _base[1] * stats.get_damage_multiplier()
+	special_cost = stats.get_special_cost()
+	special_damage = _base[2] + stats.get_special_bonus_damage()
+	dodge_cooldown = maxf(0.44, _base[3] - stats.get_dodge_cooldown_reduction())
+	stamina_regen = _base[4] * stats.get_stamina_regen_multiplier()
+
+
+func aim_at(direction: Vector3) -> void:
+	if action in [Action.LIGHT, Action.HEAVY]:
+		_direction = direction
 
 
 func _begin(next: Action, direction: Vector3) -> void:
@@ -109,6 +132,26 @@ func setup_surge(body: CharacterBody3D) -> void:
 	shape.position.y = 1.05
 	surge.add_child(shape)
 	body.add_child(surge)
+	surge.contact.connect(_outgoing.bind(surge))
+	hitbox.contact.connect(_outgoing.bind(hitbox))
+
+
+func _outgoing(hit: Hit, source: Strike) -> void:
+	if hit.evaded or source._hit_targets.is_empty():
+		return
+	# Hitbox appends the recipient immediately before resolving each contact.
+	var target := source._hit_targets.back() as Node3D
+	if not is_instance_valid(target):
+		return
+	var base := heavy_damage if hit.heavy else light_damage
+	var kind := "normal"
+	if hit.guard_broken:
+		kind = "break"
+	elif hit.blocked:
+		kind = "blocked"
+	elif source == surge or hit.damage > base:
+		kind = "critical"
+	feedback.emit(target.global_position + Vector3.UP * 1.9, hit.damage, kind)
 
 
 func special(stats: Stats) -> bool:
@@ -138,7 +181,7 @@ func _surge_tick() -> void:
 	if elapsed >= CHARGE + 0.1 and surge._active:
 		surge.close()
 	if elapsed + 0.000001 >= SURGE_IFRAMES:
-		hurtbox.is_invincible = false
+		hurtbox.is_invincible = protection > 0.0
 		action = Action.IDLE
 
 
@@ -150,6 +193,11 @@ func attack(heavy: bool, direction: Vector3) -> void:
 		return
 	combo_step = 0 if heavy else 1
 	_begin(Action.HEAVY if heavy else Action.LIGHT, direction)
+
+
+func steer_dodge(direction: Vector3) -> void:
+	if action == Action.DODGE and not direction.is_zero_approx():
+		_direction = direction.normalized()
 
 
 func dodge(direction: Vector3) -> void:
@@ -207,6 +255,8 @@ func _receive(hit: Hit) -> void:
 	if not hit.blocked or hit.guard_broken or hp <= 0.0:
 		_interrupt(0.7 if hit.guard_broken else 0.22)
 	impulse = hit.direction * hit.knockback * (0.2 if hit.blocked else 1.0)
+	if surge:
+		feedback.emit(hurtbox.global_position + Vector3.UP * 1.5, hit.damage, "taken")
 	damaged.emit(hit)
 	if hp <= 0.0:
 		hurtbox.is_invincible = true
@@ -237,7 +287,20 @@ func _exit_tree() -> void:
 		Engine.time_scale = 1.0
 
 
+func start_reboot() -> void:
+	_interrupt(0.0)
+	impulse = Vector3.ZERO
+	_block_held = false
+	hurtbox.is_invincible = true
+	hurtbox.set_deferred("monitorable", false)
+	reboot_left = REBOOT_TIME
+	Engine.time_scale = 1.0
+
+
 func reset() -> void:
+	reboot_left = 0.0
+	protection = 0.0
+	hurtbox.set_deferred("monitorable", true)
 	_interrupt(0.0)
 	hp = max_hp
 	stamina = max_stamina
@@ -253,6 +316,11 @@ func tick(delta: float, moving: bool) -> void:
 	motion = Vector3.ZERO
 	if hp <= 0.0:
 		return
+	if protection > 0.0:
+		protection = maxf(0.0, protection - delta)
+		if protection < 0.000001:
+			protection = 0.0
+			hurtbox.is_invincible = action == Action.DODGE or (action == Action.SPECIAL and elapsed < SURGE_IFRAMES)
 	cooldown = move_toward(cooldown, 0.0, delta)
 	special_remaining = move_toward(special_remaining, 0.0, delta)
 	if special_remaining < 0.000001:
@@ -269,7 +337,7 @@ func tick(delta: float, moving: bool) -> void:
 	if action == Action.DODGE:
 		motion = _direction * 11.0
 		if elapsed + 0.000001 >= dodge_duration:
-			hurtbox.is_invincible = false
+			hurtbox.is_invincible = protection > 0.0
 			action = Action.IDLE
 	elif action == Action.SPECIAL:
 		_surge_tick()

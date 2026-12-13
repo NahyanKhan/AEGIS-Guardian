@@ -5,6 +5,7 @@ extends Node3D
 @export var screen_shake_enabled: bool = true
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
 var _trauma := 0.0
+var focus: Node3D
 
 
 func set_screen_shake_enabled(enabled: bool) -> void:
@@ -53,6 +54,9 @@ func _process(delta: float) -> void:
 	var strength := clampf((axes.length() - 0.15) / 0.85, 0.0, 1.0)
 	_look = _look.lerp(axes.normalized() * strength, 1.0 - exp(-20.0 * delta))
 	_orbit(_look * stick_sensitivity * delta)
+	if is_instance_valid(focus) and focus.is_inside_tree() and not focus.is_queued_for_deletion():
+		var toward := get_parent_node_3d().global_basis.inverse() * (focus.global_position - global_position)
+		rotation.y = lerp_angle(rotation.y, atan2(-toward.x, -toward.z), 1.0 - exp(-8.0 * delta))
 
 
 func _orbit(offset: Vector2) -> void:

@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://game/player/TestArena.gd" id="1_arena"]
 [ext_resource type="PackedScene" path="res://game/combat/TestDummy.tscn" id="2_dummy"]
 [ext_resource type="PackedScene" path="res://game/ui/CombatHUD.tscn" id="3_hud"]
+[ext_resource type="PackedScene" path="res://game/ui/UpgradeOverlay.tscn" id="4_upgrades"]
 
 [sub_resource type="Environment" id="Harbor"]
 background_mode = 1
@@ -96,6 +97,8 @@ position = Vector3(0, 0, 0)
 
 [node name="CombatHUD" parent="." instance=ExtResource("3_hud")]
 
+[node name="UpgradeOverlay" parent="." instance=ExtResource("4_upgrades")]
+
 [node name="Hint" type="Label" parent="CombatHUD/Layout"]
 anchor_left = 1.0
 anchor_right = 1.0
@@ -128,7 +131,7 @@ theme_override_font_sizes/font_size = 17
 
 [node name="Readout" type="Label" parent="Debug"]
 offset_left = 22.0
-offset_top = 218.0
+offset_top = 250.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.72, 0.95, 1, 1)
 theme_override_colors/font_outline_color = Color(0.006, 0.02, 0.05, 1)

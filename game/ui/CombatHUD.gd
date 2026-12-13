@@ -40,6 +40,15 @@ var prediction: Label
 var toast: Panel
 var banner: Label
 var fade: Tween
+const POOL_SIZE := 16
+const LIFETIME := 0.65
+var numbers: Array[Label] = []
+var _ages := PackedFloat32Array()
+var _origins := PackedVector3Array()
+var _slot := 0
+var shards: Label
+var reboot_bar: ProgressBar
+var countdown: Label
 
 
 func _style(color: Color, radius := 3) -> StyleBoxFlat:
@@ -98,6 +107,24 @@ func _bar(parent: Control, rect: Rect2, tint: Color, clear := false) -> Progress
 
 
 func _ready() -> void:
+	var recovery := Panel.new()
+	recovery.name = "Recovery"
+	$Offline.add_child(recovery)
+	recovery.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	recovery.size = Vector2(600,144)
+	recovery.add_theme_stylebox_override("panel", _style(INK, 10))
+	_label(recovery, "AEGIS CHASSIS OFFLINE", Rect2(0,15,600,36), 26, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	countdown = _label(recovery, "", Rect2(0,58,600,30), 18, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	reboot_bar = _bar(recovery, Rect2(46,105,508,10), CYAN)
+	_ages.resize(POOL_SIZE)
+	_ages.fill(LIFETIME)
+	_origins.resize(POOL_SIZE)
+	for i in POOL_SIZE:
+		var label := _label($Numbers, "", Rect2(0,0,140,34), 22, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		label.add_theme_constant_override("outline_size", 6)
+		label.add_theme_color_override("font_outline_color", Color("02101cef"))
+		label.hide()
+		numbers.append(label)
 	_resize()
 	get_viewport().size_changed.connect(_resize)
 	vitals = _panel("Vitals", Vector2.ZERO, Rect2(32,28,350,173), CYAN)
@@ -116,6 +143,8 @@ func _ready() -> void:
 	energy_text = _label(vitals, "", Rect2(283,94,47,22), 14, TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	ready_text = _label(vitals, "", Rect2(20,127,310,32), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	ready_text.add_theme_stylebox_override("normal", _style(Color("12384d")))
+	var wallet := _panel("Wallet", Vector2.ZERO, Rect2(32,209,350,32), GOLD)
+	shards = _label(wallet, "", Rect2(20,0,310,32), 15, GOLD)
 	encounter = _panel("Boss", Vector2(0.5,0), Rect2(-302,28,604,76), Color("566789"))
 	title = _label(encounter, "", Rect2(20,9,426,30), 19, TEXT)
 	phase = _label(encounter, "", Rect2(474,11,110,26), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -140,6 +169,10 @@ func _resize() -> void:
 	var factor := maxf(0.01, minf(viewport.x / 1600.0, viewport.y / 900.0))
 	layout.scale = Vector2.ONE * factor
 	layout.size = viewport / factor
+	$Offline/Recovery.scale = layout.scale
+	$Offline/Recovery.position = (viewport - $Offline/Recovery.size * factor) * 0.5
+	for label in numbers:
+		label.scale = layout.scale
 
 
 func show_toast(text: String) -> void:
@@ -156,9 +189,11 @@ func show_toast(text: String) -> void:
 func bind_player(body: Controller) -> void:
 	if is_instance_valid(player) and player.combat.surge_released.is_connected(_surge):
 		player.combat.surge_released.disconnect(_surge)
+		player.combat.feedback.disconnect(show_number)
 	player = body
 	if player:
 		player.combat.surge_released.connect(_surge)
+		player.combat.feedback.connect(show_number)
 		trail.value = player.combat.hp / player.combat.max_hp
 
 
@@ -181,14 +216,69 @@ func _process(delta: float) -> void:
 			bind_player(body)
 	vitals.visible = is_instance_valid(player) and player.is_inside_tree() and not player.is_queued_for_deletion()
 	network.visible = vitals.visible
+	$Layout/Wallet.visible = vitals.visible
+	$Offline.visible = vitals.visible and player.combat.reboot_left > 0
+	$Reticle.visible = false
 	if vitals.visible:
 		_update_player(delta)
+	_update_feedback(delta)
 	_update_encounter()
+
+
+func show_number(at: Vector3, amount: float, kind: String) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if not camera or camera.is_position_behind(at):
+		return
+	var label := numbers[_slot]
+	_ages[_slot] = 0.0
+	_origins[_slot] = at
+	_slot = (_slot + 1) % POOL_SIZE
+	label.text = str(roundi(amount))
+	label.modulate = Color.WHITE
+	match kind:
+		"break", "critical":
+			label.modulate = GOLD
+			label.text += " BREAK!" if kind == "break" else "!"
+		"blocked": label.modulate = MUTED
+		"taken":
+			label.modulate = Color("ff797e")
+			label.text = "-" + label.text
+		"heal":
+			label.modulate = MINT
+			label.text = "+" + label.text + " HP"
+
+
+func _update_feedback(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var target := player.locked_target if vitals.visible else null
+	if camera and is_instance_valid(target) and target.is_inside_tree() and target.hp > 0:
+		var chest := target.global_position + Vector3.UP * 1.3
+		if not camera.is_position_behind(chest):
+			$Reticle.position = camera.unproject_position(chest)
+			$Reticle.scale = layout.scale * (1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.007))
+			$Reticle.show()
+	for i in POOL_SIZE:
+		if _ages[i] >= LIFETIME:
+			continue
+		_ages[i] += delta
+		var label := numbers[i]
+		if not camera or _ages[i] >= LIFETIME or camera.is_position_behind(_origins[i]):
+			label.hide()
+			continue
+		var t := _ages[i] / LIFETIME
+		label.position = camera.unproject_position(_origins[i]) - label.size * label.scale * 0.5
+		label.position += Vector2((i % 3 - 1) * 23, -36.0 * t)
+		label.modulate.a = clampf((1.0 - t) * 2.0, 0, 1)
+		label.show()
 
 
 func _update_player(delta: float) -> void:
 	var combat := player.combat
 	var stats := player.stats
+	shards.text = "%d DATA SHARDS    /    [P] UPGRADE" % stats.data_shards
+	if $Offline.visible:
+		countdown.text = "SYSTEM REBOOTING...    %.1f s" % combat.reboot_left
+		reboot_bar.value = 1.0 - combat.reboot_left / combat.REBOOT_TIME
 	hp.value = combat.hp / combat.max_hp
 	trail.value = maxf(hp.value, lerpf(trail.value, hp.value, 1.0 - exp(-4.0 * delta)))
 	stamina.value = combat.stamina / combat.max_stamina

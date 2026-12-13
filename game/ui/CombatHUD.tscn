@@ -8,3 +8,20 @@ script = ExtResource("1_hud")
 
 [node name="Layout" type="Control" parent="."]
 mouse_filter = 2
+
+[node name="Reticle" type="Line2D" parent="."]
+visible = false
+points = PackedVector2Array(0, -16, 16, 0, 0, 16, -16, 0, 0, -16)
+width = 3.0
+default_color = Color(0, 0.78, 0.99, 1)
+antialiased = true
+
+[node name="Numbers" type="Control" parent="."]
+mouse_filter = 2
+
+[node name="Offline" type="ColorRect" parent="."]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.006, 0.028, 0.066, 0.78)
+mouse_filter = 2
