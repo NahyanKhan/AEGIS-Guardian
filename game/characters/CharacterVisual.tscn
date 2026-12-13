@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Robot.fbx" id="1_robot"]
+[ext_resource type="Script" path="res://game/characters/CharacterAnimator.gd" id="2_anim"]
+
+[node name="CharacterVisual" type="Node3D"]
+
+[node name="Robot" parent="." instance=ExtResource("1_robot")]
+position = Vector3(0, 0.008061, 0)
+rotation = Vector3(0, 3.14159265, 0)
+scale = Vector3(0.397, 0.397, 0.397)
+
+[node name="AnimationTree" type="AnimationTree" parent="."]
+active = false
+
+[node name="CharacterAnimator" type="Node" parent="."]
+script = ExtResource("2_anim")

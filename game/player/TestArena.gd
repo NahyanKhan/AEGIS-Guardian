@@ -1,6 +1,10 @@
 extends Node3D
 
 const PLAYER := preload("res://Player.tscn")
+const Animator := preload("res://game/characters/CharacterAnimator.gd")
+const Materials := preload("res://game/characters/FactionMaterials.gd")
+var animator: Animator
+var _rebooting := false
 
 @onready var world: StaticBody3D = $World
 @onready var readout: Label = $Debug/Readout
@@ -14,6 +18,7 @@ func _ready() -> void:
 	player = PLAYER.instantiate() as CharacterBody3D
 	add_child(player)
 	player.global_transform = $Markers/spawn_player.global_transform
+	animator = player.get_node("VisualRoot/CharacterAnimator")
 
 
 func _material(color: Color, energy: float = 0.0) -> StandardMaterial3D:
@@ -95,7 +100,34 @@ func _grid() -> void:
 	world.add_child(grid)
 
 
+func _restart_arena() -> void:
+	var result := get_tree().reload_current_scene()
+	if result != OK:
+		push_error("Could not reload TestArena: " + error_string(result))
+
+
 func _input(event: InputEvent) -> void:
+	if _rebooting:
+		return
+	if event is InputEventKey and not event.echo:
+		if event.keycode == KEY_6:
+			animator.set_blocking(event.pressed)
+		elif event.pressed:
+			match event.keycode:
+				KEY_1, KEY_2, KEY_3: animator.play_combo(event.keycode - KEY_0)
+				KEY_4: animator.play_heavy()
+				KEY_5: animator.play_dodge()
+				KEY_7: animator.play_hit()
+				KEY_8:
+					_rebooting = true
+					player.set("movement_locked", true)
+					player.velocity = Vector3.ZERO
+					animator.reboot_finished.connect(_restart_arena, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+					animator.play_reboot()
+				KEY_9:
+					var factions := Materials.PALETTES.keys()
+					animator.faction_id = factions[(factions.find(animator.faction_id) + 1) % factions.size()]
+					Materials.apply_faction(player.get_node("VisualRoot"), animator.faction_id)
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.15):
 		input_mode = "Gamepad"
 	elif event is InputEventKey or event is InputEventMouse:
@@ -107,3 +139,7 @@ func _process(_delta: float) -> void:
 	readout.text = "AEGIS   /   HARBOR     %d FPS\nXYZ   %.1f   %.1f   %.1f\nSpeed   %.1f m/s     %s\nClick to lock mouse | Esc to unlock" % [
 		Engine.get_frames_per_second(), pos.x, pos.y, pos.z,
 		Vector2(player.velocity.x, player.velocity.z).length(), input_mode]
+	readout.text += "\nState   %s     Faction   %s" % [animator.get_current_state(), animator.faction_id]
+	readout.text += "\nHold Shift Sprint | Space Jump\n1–3 Combo | 4 Heavy | 5 Dodge | Hold 6 Block\n7 Hit | 8 Restart arena | 9 Faction"
+	if _rebooting:
+		readout.text += "\nRebooting…"
