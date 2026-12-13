@@ -4,6 +4,7 @@ const Animator := preload("res://game/characters/CharacterAnimator.gd")
 const Combat := preload("res://game/combat/CombatComponent.gd")
 const Hit := preload("res://game/combat/HitData.gd")
 const State := preload("res://game/autoload/PlayerState.gd")
+const Link := preload("res://game/autoload/AILink.gd")
 const Rig := preload("res://game/player/CameraRig.gd")
 
 @export var move_speed: float = 7.5
@@ -21,6 +22,8 @@ var _jump_requested := false
 var controls_inverted: bool = false
 var speed_multiplier: float = 1.0
 var stats: State
+var ai_link: Link
+var _combat_quiet := 0.0
 var _walking := Vector2.ZERO
 
 @onready var visual: Node3D = $VisualRoot
@@ -69,6 +72,12 @@ func _ready() -> void:
 		combat.hp = stats.hp
 		if has_node("/root/GameEvents"):
 			get_node("/root/GameEvents").player_hp_changed.connect(_sync_hp)
+	ai_link = get_node_or_null("/root/AILink") as Link
+	if not ai_link:
+		ai_link = Link.new()
+		ai_link.name = "AILink"
+		add_child(ai_link)
+	combat.combat_action_performed.connect(_record_action)
 	combat.combat_action_performed.connect(_animate)
 	combat.block_changed.connect(character_animator.set_blocking)
 	combat.damaged.connect(_damaged)
@@ -86,6 +95,13 @@ func _ready() -> void:
 			node.timeline_length = combat.heavy_duration
 		elif state == "dodge":
 			node.timeline_length = combat.dodge_duration
+
+
+func _record_action(action_id: int) -> void:
+	# CombatComponent's idle includes movement. AI tracks combat inactivity alone.
+	if action_id != Combat.Action.IDLE:
+		_combat_quiet = 0.0
+		ai_link.record_player_action(action_id)
 
 
 func _sync_hp(current: float, maximum: float) -> void:
@@ -170,6 +186,12 @@ func _world_direction(axes: Vector2) -> Vector3:
 func _physics_process(delta: float) -> void:
 	var axes := get_move_input_vector()
 	combat.tick(delta, not axes.is_zero_approx())
+	if combat.hp <= 0.0 or combat.hurtbox.is_blocking or not get_tree().has_group("enemies"):
+		_combat_quiet = 0.0
+	elif _combat_quiet < 1.0:
+		_combat_quiet += delta
+		if _combat_quiet >= 1.0:
+			ai_link.record_player_action(Combat.Action.IDLE)
 	var direction := _world_direction(axes)
 	var base_speed := move_speed * speed_multiplier
 	var sprinting := Input.is_key_pressed(KEY_SHIFT) and not movement_locked

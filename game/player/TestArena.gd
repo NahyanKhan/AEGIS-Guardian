@@ -229,6 +229,7 @@ func _input(event: InputEvent) -> void:
 			KEY_N: _spawn_boss("boss_orchard")
 			KEY_M: _spawn_boss("boss_overmind")
 			KEY_L: _toggle_legacy()
+			KEY_U: player.ai_link.set_forced_fallback(not player.ai_link.forced_fallback)
 			KEY_0:
 				_duel_mode = not _duel_mode
 				for enemy in $Wave.get_children():
@@ -290,6 +291,15 @@ func _process(_delta: float) -> void:
 	readout.text += "\n0 Saboteur mode   %s" % ("DUEL" if _duel_mode else "OBJECTIVE")
 	var panel: Label = $Debug/Encounter
 	panel.text = "B Titan   |   N Orchard   |   M Overmind   |   L LEGACY"
+	var link := player.ai_link
+	var mode := "LIVE (%.1f ms)" % link.last_rtt_ms if link.is_service_online else "FALLBACK (Local)"
+	var probs := link.last_predicted_probs
+	var top := "—"
+	if not probs.is_empty() and probs.max() > 0.0:
+		top = link.ACTIONS[probs.find(probs.max())]
+	panel.text += "\nAI Link: %s  |  U %s" % [mode, "Resume UDP" if link.forced_fallback else "Force local"]
+	panel.text += "\nLast %s  Top %s  TX/RX %d/%d" % [
+		link.recent_actions(6), top, link.packets_sent, link.packets_received]
 	if is_instance_valid(boss) and not boss.is_queued_for_deletion():
 		var status := boss.move_name if boss.move_name != "" else boss.get_state_name()
 		if boss.transition > 0.0:
