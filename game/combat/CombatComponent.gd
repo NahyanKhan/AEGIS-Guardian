@@ -12,7 +12,8 @@ signal damaged(hit: Hit)
 signal landed(hit: Hit)
 signal defeated
 
-@export var max_hp := 100.0
+## Zero selects the role default. Any positive override is respected.
+@export var max_hp := 0.0
 @export var light_damage := 10.0
 @export var heavy_damage := 25.0
 @export var light_duration := 0.45
@@ -51,6 +52,8 @@ var _local_freezes := 0
 
 
 func _ready() -> void:
+	if max_hp <= 0.0:
+		max_hp = 200.0 if get_parent().is_in_group("player") else 100.0
 	hp = max_hp
 	stamina = max_stamina
 	hurtbox.hit_received.connect(_receive)

@@ -94,6 +94,8 @@ func _sync_hp(current: float, maximum: float) -> void:
 
 
 func _animate(action: int) -> void:
+	if action in [Combat.Action.LIGHT, Combat.Action.HEAVY]:
+		$VisualRoot/Armor.flare(combat.heavy_duration if action == Combat.Action.HEAVY else combat.light_duration)
 	match action:
 		Combat.Action.LIGHT: character_animator.play_combo(combat.combo_step)
 		Combat.Action.HEAVY: character_animator.play_heavy()
@@ -103,14 +105,18 @@ func _animate(action: int) -> void:
 func _damaged(hit: Hit) -> void:
 	if hit.evaded:
 		return
-	if has_node("/root/GameEvents"):
-		stats.set_hp(combat.hp)
-	else:
-		# Standalone scenes have no event bus for PlayerState.set_hp().
-		stats.hp = combat.hp
+	stats.set_hp(combat.hp)
 	pivot.add_trauma(0.75 if not hit.blocked else 0.3)
 	if not hit.blocked or hit.guard_broken:
 		character_animator.play_hit()
+
+
+func guardian_sync() -> void:
+	if combat.hp <= 0.0:
+		return
+	stats.set_hp(combat.hp + 30.0)
+	combat.hp = stats.hp
+	stats.add_energy(20.0)
 
 
 func _landed(hit: Hit) -> void:

@@ -6,8 +6,8 @@ const MAX_CHIP_TIER: int = 3
 const TIER_COSTS: Array[int] = [2, 3, 4]
 const VALID_CHIPS: Array[String] = ["CORE", "ARC", "AI_BOOST", "BATTERY", "SECURE"]
 
-var hp: float = 100.0
-var max_hp: float = 100.0
+var hp: float = 200.0
+var max_hp: float = 200.0
 var energy: float = 0.0
 var max_energy: float = 100.0
 var points: int = 0
@@ -16,8 +16,9 @@ var chips: Dictionary = {"CORE": 0, "ARC": 0, "AI_BOOST": 0, "BATTERY": 0, "SECU
 
 func set_hp(new_hp: float) -> void:
 	hp = clampf(new_hp, 0.0, max_hp)
-	var events: EventBus = get_node("/root/GameEvents") as EventBus
-	events.player_hp_changed.emit(hp, max_hp)
+	var events := get_node_or_null("/root/GameEvents") as EventBus
+	if events:
+		events.player_hp_changed.emit(hp, max_hp)
 
 
 func add_energy(amount: float) -> void:
@@ -77,8 +78,8 @@ func from_dict(d: Dictionary) -> void:
 
 
 func reset_defaults() -> void:
-	hp = 100.0
-	max_hp = 100.0
+	hp = 200.0
+	max_hp = 200.0
 	energy = 0.0
 	max_energy = 100.0
 	points = 0

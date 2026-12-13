@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/BossOrchard.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Stan.gltf" id="3"]
+
+[node name="BossOrchard" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "boss_orchard"
+special_interval = 6.5
+max_hp = 300
+speed = 5.8
+size_factor = 1.35
+reach = 8
+damage = 18
+windup = 0.4
+thresholds = PackedFloat32Array(0.5)
+accent = Color(0.78, 0.94, 1, 1)
+faction = "orchard"
+model = ExtResource("3")

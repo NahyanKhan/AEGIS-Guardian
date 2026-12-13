@@ -1,8 +1,8 @@
 class_name Hurtbox
 extends Area3D
 
-const HitData := preload("res://game/combat/HitData.gd")
-signal hit_received(hit_data: HitData)
+const Hit := preload("res://game/combat/HitData.gd")
+signal hit_received(hit_data: Hit)
 
 @export var team: String = "enemy"
 var is_invincible := false
@@ -15,7 +15,7 @@ func _ready() -> void:
 	monitoring = false
 
 
-func receive(hit: HitData) -> void:
+func receive(hit: Hit) -> void:
 	hit.evaded = is_invincible
 	if hit.evaded:
 		hit.damage = 0.0

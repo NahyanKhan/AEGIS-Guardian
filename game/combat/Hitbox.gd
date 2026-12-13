@@ -1,9 +1,9 @@
 class_name Hitbox
 extends Area3D
 
-const HitData := preload("res://game/combat/HitData.gd")
+const Hit := preload("res://game/combat/HitData.gd")
 const Target := preload("res://game/combat/Hurtbox.gd")
-signal contact(hit: HitData)
+signal contact(hit: Hit)
 
 @export var team: String = "enemy"
 var _hit_targets: Array[Node] = []
@@ -40,7 +40,7 @@ func _on_area_entered(area: Area3D) -> void:
 	if not _active or not area is Target or area.team == team or area in _hit_targets:
 		return
 	_hit_targets.append(area)
-	var hit := HitData.new()
+	var hit := Hit.new()
 	hit.attacker = owner if owner is CharacterBody3D else get_parent()
 	hit.direction = area.global_position - global_position
 	hit.direction.y = 0.0

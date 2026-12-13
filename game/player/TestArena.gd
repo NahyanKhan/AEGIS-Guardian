@@ -9,6 +9,11 @@ const Hit := preload("res://game/combat/HitData.gd")
 const Factory := preload("res://game/autoload/EnemyFactory.gd")
 const Events := preload("res://game/autoload/GameEvents.gd")
 const Enemy := preload("res://game/enemies/EnemyBase.gd")
+const Boss := preload("res://game/enemies/BossBase.gd")
+const Legacy := preload("res://game/allies/AllyLegacy.gd")
+var boss: Boss
+var ally: Legacy
+var _sync_banner := 0.0
 const Saboteur := preload("res://game/enemies/EnemySaboteur.gd")
 const TYPES := ["drone", "vanguard", "titan_grunt", "saboteur"]
 const ORDERS := ["rush", "block", "dodge_back", "heavy_punish", "guard_break", "keep_distance"]
@@ -172,6 +177,41 @@ func _clear_wave() -> void:
 	_notice = ""
 
 
+func _spawn_boss(kind: String) -> void:
+	if is_instance_valid(boss):
+		boss.queue_free()
+	if factory.active_count() >= Factory.MAX_ACTIVE_ENEMIES:
+		_notice = "Wave full — press 7 to clear"
+		return
+	_notice = ""
+	var point: Vector3 = $Markers/boss_arena_titan.global_position
+	if point.distance_to(player.global_position) < 5.0:
+		point += Vector3.FORWARD * 8.0
+	boss = factory.spawn(kind, $Wave.to_local(point)) as Boss
+	if boss:
+		boss.debug_tag = _tags
+		$Wave.add_child(boss)
+
+
+func _toggle_legacy() -> void:
+	if is_instance_valid(ally):
+		ally.queue_free()
+		ally = null
+		return
+	var point := player.global_position + player.global_basis.x * 2.0
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		point = NavigationServer3D.map_get_closest_point(map, point)
+	ally = factory.spawn("ally_legacy", to_local(point)) as Legacy
+	ally.set_follow_target(player)
+	ally.guardian_sync.connect(_on_sync)
+	add_child(ally)
+
+
+func _on_sync() -> void:
+	_sync_banner = 2.8
+
+
 func _toggle_dummies() -> void:
 	_dummies_enabled = not _dummies_enabled
 	for dummy: CharacterBody3D in [$Sandbag, $SparringGuard]:
@@ -185,6 +225,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_B: _spawn_boss("boss_titan")
+			KEY_N: _spawn_boss("boss_orchard")
+			KEY_M: _spawn_boss("boss_overmind")
+			KEY_L: _toggle_legacy()
 			KEY_0:
 				_duel_mode = not _duel_mode
 				for enemy in $Wave.get_children():
@@ -226,7 +270,7 @@ func _process(_delta: float) -> void:
 	readout.text = "AEGIS   /   COMBAT     %d FPS   %s\nXYZ  %.1f  %.1f  %.1f    %.1f m/s" % [
 		Engine.get_frames_per_second(), input_mode, pos.x, pos.y, pos.z,
 		Vector2(player.velocity.x, player.velocity.z).length()]
-	readout.text += "\nHP %.0f   Stamina %.0f   Energy %.0f" % [c.hp, c.stamina, player.stats.energy]
+	readout.text += "\nHP: %.0f / %.0f   Stamina %.0f   Energy %.0f" % [c.hp, c.max_hp, c.stamina, player.stats.energy]
 	readout.text += "\n%s   %s   Combo %d   Shake %s" % [animator.get_current_state(), animator.faction_id,
 		c.combo_step, "ON" if player.pivot.screen_shake_enabled else "OFF"]
 	readout.text += "\nBlock %s   Dodge %s   Cooldown %.2fs" % [
@@ -239,10 +283,27 @@ func _process(_delta: float) -> void:
 		factory.active_count(), ORDERS[_order] if _order >= 0 else "auto", _notice]
 	var counts := [0, 0, 0, 0]
 	for enemy in $Wave.get_children():
-		if enemy.is_in_group("enemies") and not enemy.is_queued_for_deletion():
+		if enemy.is_in_group("enemies") and not enemy.is_queued_for_deletion() and enemy.enemy_type in TYPES:
 			counts[TYPES.find(enemy.enemy_type)] += 1
 	readout.text += "\n1 Drone ×%d | 2 Vanguard ×%d | 3 Titan ×%d | 4 Saboteur ×%d" % counts
 	readout.text += "\n5 Mixed wave | 6 Intent | 7 Clear | 8 Tags"
 	readout.text += "\n0 Saboteur mode   %s" % ("DUEL" if _duel_mode else "OBJECTIVE")
+	var panel: Label = $Debug/Encounter
+	panel.text = "B Titan   |   N Orchard   |   M Overmind   |   L LEGACY"
+	if is_instance_valid(boss) and not boss.is_queued_for_deletion():
+		var status := boss.move_name if boss.move_name != "" else boss.get_state_name()
+		if boss.transition > 0.0:
+			status = "SHOCKWAVE"
+		elif boss.state == Enemy.State.ATTACK and not boss.striking:
+			status += "   %.2fs" % maxf(0.0,boss.strike_delay-boss.elapsed)
+		panel.text += "\n%s   %d / %d HP   PHASE %d\n%s" % [
+			boss.enemy_type.trim_prefix("boss_").to_upper(), ceili(boss.hp), int(boss.max_hp), boss.phase, status]
+	if is_instance_valid(ally):
+		panel.text += "\nLEGACY   %d / %d HP   %s" % [ceili(ally.hp), int(ally.max_hp), ally.get_state_name()]
+		if ally.bashing:
+			panel.text += "   Aegis Shield Bash"
+	if _sync_banner > 0.0:
+		_sync_banner -= _delta
+		panel.text += "\nLEGACY: Guardian Sync +30 HP / +20 Energy"
 	if c.hp <= 0.0:
 		readout.text += "\nRebooting…"

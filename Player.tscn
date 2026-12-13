@@ -14,7 +14,7 @@ size = Vector3(1.45, 1.35, 1.9)
 
 [sub_resource type="CapsuleShape3D" id="Body"]
 radius = 0.4
-height = 1.8
+height = 2.1
 
 [node name="Player" type="CharacterBody3D" groups=["player"]]
 collision_layer = 2
@@ -22,13 +22,13 @@ collision_mask = 5
 script = ExtResource("1_body")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.9, 0)
+position = Vector3(0, 1.05, 0)
 shape = SubResource("Body")
 
 [node name="VisualRoot" parent="." instance=ExtResource("3_visual")]
 
 [node name="CameraPivot" type="Node3D" parent="."]
-position = Vector3(0, 1.55, 0)
+position = Vector3(0, 1.82, 0)
 rotation = Vector3(-0.23, 0, 0)
 script = ExtResource("2_camera")
 
@@ -49,7 +49,7 @@ script = ExtResource("6_hurt")
 team = "player"
 
 [node name="Shape" type="CollisionShape3D" parent="PlayerHurtbox"]
-position = Vector3(0, 0.9, 0)
+position = Vector3(0, 1.05, 0)
 shape = SubResource("Body")
 
 [node name="PlayerHitbox" type="Area3D" parent="VisualRoot"]
@@ -61,10 +61,11 @@ script = ExtResource("5_hit")
 team = "player"
 
 [node name="Shape" type="CollisionShape3D" parent="VisualRoot/PlayerHitbox"]
-position = Vector3(0, 1, -1.05)
+position = Vector3(0, 1.15, -1.05)
 shape = SubResource("Reach")
 
 [node name="CombatComponent" type="Node" parent="." node_paths=PackedStringArray("hitbox", "hurtbox")]
 script = ExtResource("4_combat")
+max_hp = 200.0
 hitbox = NodePath("../VisualRoot/PlayerHitbox")
 hurtbox = NodePath("../PlayerHurtbox")
