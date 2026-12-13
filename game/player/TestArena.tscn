@@ -23,6 +23,8 @@ agent_radius = 0.5
 [node name="TestArena" type="Node3D"]
 script = ExtResource("1_arena")
 
+[node name="Wave" type="Node3D" parent="."]
+
 [node name="Sandbag" parent="." instance=ExtResource("2_dummy")]
 position = Vector3(0, 0, 13.3)
 

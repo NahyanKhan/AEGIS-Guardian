@@ -6,6 +6,18 @@ const Materials := preload("res://game/characters/FactionMaterials.gd")
 var animator: Animator
 const Controller := preload("res://game/player/PlayerController.gd")
 const Hit := preload("res://game/combat/HitData.gd")
+const Factory := preload("res://game/autoload/EnemyFactory.gd")
+const Events := preload("res://game/autoload/GameEvents.gd")
+const Enemy := preload("res://game/enemies/EnemyBase.gd")
+const Saboteur := preload("res://game/enemies/EnemySaboteur.gd")
+const TYPES := ["drone", "vanguard", "titan_grunt", "saboteur"]
+const ORDERS := ["rush", "block", "dodge_back", "heavy_punish", "guard_break", "keep_distance"]
+var factory: Factory
+var _order := -1
+var _tags := true
+var _dummies_enabled := true
+var _duel_mode := true
+var _notice := ""
 var _last_hit := "—"
 
 @onready var world: StaticBody3D = $World
@@ -17,6 +29,14 @@ var input_mode := "Keyboard/Mouse"
 
 func _ready() -> void:
 	_build_harbor()
+	factory = get_node_or_null("/root/EnemyFactory") as Factory
+	if not factory:
+		factory = Factory.new()
+		add_child(factory)
+	if not has_node("/root/GameEvents"):
+		var bus := Events.new()
+		add_child(bus)
+		bus.add_to_group("arena_event_bus")
 	player = PLAYER.instantiate() as Controller
 	add_child(player)
 	player.global_transform = $Markers/spawn_player.global_transform
@@ -124,12 +144,71 @@ func _restart_arena() -> void:
 		push_error("Could not reload TestArena: " + error_string(result))
 
 
+func _spawn_enemy(kind: String) -> void:
+	var index := factory.active_count()
+	if index >= Factory.MAX_ACTIVE_ENEMIES:
+		_notice = "Wave full"
+		return
+	var markers := get_tree().get_nodes_in_group("spawn_enemy_harbor")
+	var marker := markers[index % markers.size()] as Node3D
+	var offset: Vector3 = Vector3.RIGHT * [0.0, 2.5, -2.5][floori(float(index) / markers.size())]
+	var enemy := factory.spawn(kind, $Wave.to_local(marker.global_position + offset)) as Enemy
+	if enemy:
+		enemy.debug_tag = _tags
+		$Wave.add_child(enemy)
+		if enemy is Saboteur:
+			enemy.duel_mode = _duel_mode
+			enemy.charge_planted.connect(_on_charge)
+
+
+func _on_charge(_saboteur: CharacterBody3D, pos: Vector3) -> void:
+	_notice = "Charge planted at %.0f, %.0f" % [pos.x, pos.z]
+
+
+func _clear_wave() -> void:
+	for enemy in $Wave.get_children():
+		enemy.queue_free()
+	_order = -1
+	_notice = ""
+
+
+func _toggle_dummies() -> void:
+	_dummies_enabled = not _dummies_enabled
+	for dummy: CharacterBody3D in [$Sandbag, $SparringGuard]:
+		dummy.visible = _dummies_enabled
+		# DISABLE_MODE_REMOVE also removes the inherited hit and hurt areas.
+		dummy.process_mode = Node.PROCESS_MODE_INHERIT if _dummies_enabled else Node.PROCESS_MODE_DISABLED
+
+
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(player) or player.combat.hp <= 0.0:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_T: $SparringGuard.challenge(player.global_position)
+			KEY_0:
+				_duel_mode = not _duel_mode
+				for enemy in $Wave.get_children():
+					if enemy is Saboteur:
+						enemy.duel_mode = _duel_mode
+				_notice = ""
+			KEY_1, KEY_2, KEY_3, KEY_4: _spawn_enemy(TYPES[event.keycode - KEY_1])
+			KEY_5:
+				_clear_wave()
+				for i in Factory.MAX_ACTIVE_ENEMIES:
+					_spawn_enemy(TYPES[i % TYPES.size()])
+			KEY_6:
+				_order = (_order + 1) % ORDERS.size()
+				for enemy in $Wave.get_children():
+					enemy.apply_ai_intent(ORDERS[_order])
+			KEY_7: _clear_wave()
+			KEY_8:
+				_tags = not _tags
+				for enemy in $Wave.get_children():
+					enemy.debug_tag = _tags
+			KEY_H: _toggle_dummies()
+			KEY_T:
+				if _dummies_enabled:
+					$SparringGuard.challenge(player.global_position)
 			KEY_K: player.pivot.set_screen_shake_enabled(not player.pivot.screen_shake_enabled)
 			KEY_9:
 				var factions := Materials.PALETTES.keys()
@@ -155,6 +234,15 @@ func _process(_delta: float) -> void:
 	readout.text += "\nLast hit   " + _last_hit
 	readout.text += "\nClick to capture | Esc release | Shift sprint | J jump"
 	readout.text += "\nLMB/X light | RMB/Y heavy | Space/A dodge | Q/LB block"
-	readout.text += "\nT guard swing | K shake | 9 faction"
+	readout.text += "\nT guard swing | H dummies | K shake | 9 faction"
+	readout.text += "\nEnemies %d / 8   Intent %s   %s" % [
+		factory.active_count(), ORDERS[_order] if _order >= 0 else "auto", _notice]
+	var counts := [0, 0, 0, 0]
+	for enemy in $Wave.get_children():
+		if enemy.is_in_group("enemies") and not enemy.is_queued_for_deletion():
+			counts[TYPES.find(enemy.enemy_type)] += 1
+	readout.text += "\n1 Drone ×%d | 2 Vanguard ×%d | 3 Titan ×%d | 4 Saboteur ×%d" % counts
+	readout.text += "\n5 Mixed wave | 6 Intent | 7 Clear | 8 Tags"
+	readout.text += "\n0 Saboteur mode   %s" % ("DUEL" if _duel_mode else "OBJECTIVE")
 	if c.hp <= 0.0:
 		readout.text += "\nRebooting…"
