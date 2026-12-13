@@ -1,6 +1,8 @@
 extends CharacterBody3D
 
 const Animator := preload("res://game/characters/CharacterAnimator.gd")
+const Armor := preload("res://game/characters/ArmorAttachments.gd")
+const CYAN := Color("00c7fd")
 const Combat := preload("res://game/combat/CombatComponent.gd")
 const Hit := preload("res://game/combat/HitData.gd")
 const State := preload("res://game/autoload/PlayerState.gd")
@@ -78,6 +80,8 @@ func _ready() -> void:
 		ai_link.name = "AILink"
 		add_child(ai_link)
 	combat.combat_action_performed.connect(_record_action)
+	combat.setup_surge(self)
+	combat.surge_released.connect(_release_surge)
 	combat.combat_action_performed.connect(_animate)
 	combat.block_changed.connect(character_animator.set_blocking)
 	combat.damaged.connect(_damaged)
@@ -116,6 +120,17 @@ func _animate(action: int) -> void:
 		Combat.Action.LIGHT: character_animator.play_combo(combat.combo_step)
 		Combat.Action.HEAVY: character_animator.play_heavy()
 		Combat.Action.DODGE: character_animator.play_dodge()
+		Combat.Action.SPECIAL:
+			character_animator.play_heavy()
+			$VisualRoot/Armor.flare(Combat.SURGE_IFRAMES)
+			Armor.wave(self, global_position + Vector3.UP * 0.1, CYAN, 1.0, Combat.CHARGE)
+
+
+func _release_surge(radius: float) -> void:
+	pivot.add_trauma(0.95)
+	Armor.wave(self, global_position + Vector3.UP * 0.09, CYAN, radius, 0.33, true)
+	Armor.wave(self, global_position + Vector3.UP * 0.15, CYAN, radius, 0.38)
+	Armor.wave(self, global_position + Vector3.UP * 0.65, CYAN, radius, 0.48)
 
 
 func _damaged(hit: Hit) -> void:
@@ -157,12 +172,24 @@ func _notification(what: int) -> void:
 		_jump_requested = false
 
 
+func _special_input(event: InputEvent) -> bool:
+	var primary := InputMap.has_action(&"special")
+	var alternate := InputMap.has_action(&"attack_special")
+	if primary or alternate:
+		return (primary and event.is_action(&"special")) or (alternate and event.is_action(&"attack_special"))
+	if event is InputEventKey:
+		return event.keycode in [KEY_E, KEY_R]
+	return event is InputEventJoypadButton and event.button_index == JOY_BUTTON_RIGHT_SHOULDER
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo() or movement_locked or combat.hp <= 0.0:
 		return
 	if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
-	if _matches(event, &"block", JOY_BUTTON_LEFT_SHOULDER, KEY_Q, MOUSE_BUTTON_NONE):
+	if event.is_pressed() and _special_input(event):
+		combat.special(stats)
+	elif _matches(event, &"block", JOY_BUTTON_LEFT_SHOULDER, KEY_Q, MOUSE_BUTTON_NONE):
 		combat.hold_block(event.is_pressed())
 	elif event.is_pressed():
 		if _matches(event, &"attack_light", JOY_BUTTON_X, KEY_NONE, MOUSE_BUTTON_LEFT):

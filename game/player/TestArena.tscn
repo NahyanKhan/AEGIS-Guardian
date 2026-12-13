@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://game/player/TestArena.gd" id="1_arena"]
 [ext_resource type="PackedScene" path="res://game/combat/TestDummy.tscn" id="2_dummy"]
+[ext_resource type="PackedScene" path="res://game/ui/CombatHUD.tscn" id="3_hud"]
 
 [sub_resource type="Environment" id="Harbor"]
 background_mode = 1
@@ -93,14 +94,31 @@ position = Vector3(17, 0, -3)
 [node name="boss_arena_titan" type="Marker3D" parent="Markers" groups=["boss_arena_titan"]]
 position = Vector3(0, 0, 0)
 
-[node name="Debug" type="CanvasLayer" parent="."]
+[node name="CombatHUD" parent="." instance=ExtResource("3_hud")]
 
-[node name="Encounter" type="Label" parent="Debug"]
+[node name="Hint" type="Label" parent="CombatHUD/Layout"]
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -500.0
-offset_right = -22.0
-offset_top = 16.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -345.0
+offset_right = -32.0
+offset_top = -60.0
+offset_bottom = -30.0
+horizontal_alignment = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.91, 1, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 15
+text = "[G] +50 Energy     [Tab] Debug Overlay"
+
+[node name="Debug" type="CanvasLayer" parent="."]
+layer = 6
+visible = false
+
+[node name="Encounter" type="Label" parent="Debug"]
+offset_right = 478.0
+offset_top = 133.0
 horizontal_alignment = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.87, 0.55, 1)
@@ -110,7 +128,7 @@ theme_override_font_sizes/font_size = 17
 
 [node name="Readout" type="Label" parent="Debug"]
 offset_left = 22.0
-offset_top = 16.0
+offset_top = 218.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.72, 0.95, 1, 1)
 theme_override_colors/font_outline_color = Color(0.006, 0.02, 0.05, 1)

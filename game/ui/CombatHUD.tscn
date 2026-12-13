@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/ui/CombatHUD.gd" id="1_hud"]
+
+[node name="CombatHUD" type="CanvasLayer"]
+layer = 5
+script = ExtResource("1_hud")
+
+[node name="Layout" type="Control" parent="."]
+mouse_filter = 2

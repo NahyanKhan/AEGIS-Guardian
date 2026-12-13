@@ -67,5 +67,9 @@ shape = SubResource("Reach")
 [node name="CombatComponent" type="Node" parent="." node_paths=PackedStringArray("hitbox", "hurtbox")]
 script = ExtResource("4_combat")
 max_hp = 200.0
+special_cost = 50.0
+special_cooldown = 3.0
+special_radius = 4.5
+special_damage = 40.0
 hitbox = NodePath("../VisualRoot/PlayerHitbox")
 hurtbox = NodePath("../PlayerHurtbox")

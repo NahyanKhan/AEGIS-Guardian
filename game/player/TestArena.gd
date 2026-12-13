@@ -19,7 +19,7 @@ const TYPES := ["drone", "vanguard", "titan_grunt", "saboteur"]
 const ORDERS := ["rush", "block", "dodge_back", "heavy_punish", "guard_break", "keep_distance"]
 var factory: Factory
 var _order := -1
-var _tags := true
+var _tags := false
 var _dummies_enabled := true
 var _duel_mode := true
 var _notice := ""
@@ -45,10 +45,19 @@ func _ready() -> void:
 	player = PLAYER.instantiate() as Controller
 	add_child(player)
 	player.global_transform = $Markers/spawn_player.global_transform
+	$CombatHUD.bind_player(player)
+	get_viewport().size_changed.connect(_resize_debug)
+	_resize_debug()
 	animator = player.character_animator
 	player.combat.damaged.connect(_report.bind(true))
 	player.combat.landed.connect(_report.bind(false))
 	animator.reboot_finished.connect(_restart_arena, CONNECT_DEFERRED | CONNECT_ONE_SHOT)
+
+
+func _resize_debug() -> void:
+	var factor: float = $CombatHUD/Layout.scale.x
+	$Debug.scale = Vector2.ONE * factor
+	$Debug/Encounter.position.x = get_viewport().get_visible_rect().size.x / factor - 500.0
 
 
 func _material(color: Color, energy: float = 0.0) -> StandardMaterial3D:
@@ -225,6 +234,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_TAB, KEY_F1: $Debug.visible = not $Debug.visible
+			KEY_G: player.stats.add_energy(50.0)
 			KEY_B: _spawn_boss("boss_titan")
 			KEY_N: _spawn_boss("boss_orchard")
 			KEY_M: _spawn_boss("boss_overmind")
@@ -265,7 +276,10 @@ func _input(event: InputEvent) -> void:
 		input_mode = "Keyboard/Mouse"
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_sync_banner = maxf(0.0, _sync_banner - delta)
+	if not $Debug.visible:
+		return
 	var c := player.combat
 	var pos := player.global_position
 	readout.text = "AEGIS   /   COMBAT     %d FPS   %s\nXYZ  %.1f  %.1f  %.1f    %.1f m/s" % [
@@ -313,7 +327,6 @@ func _process(_delta: float) -> void:
 		if ally.bashing:
 			panel.text += "   Aegis Shield Bash"
 	if _sync_banner > 0.0:
-		_sync_banner -= _delta
 		panel.text += "\nLEGACY: Guardian Sync +30 HP / +20 Energy"
 	if c.hp <= 0.0:
 		readout.text += "\nRebooting…"

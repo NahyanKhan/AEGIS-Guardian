@@ -4,6 +4,17 @@ extends Node
 const Hit := preload("res://game/combat/HitData.gd")
 const Strike := preload("res://game/combat/Hitbox.gd")
 const Receiver := preload("res://game/combat/Hurtbox.gd")
+const Stats := preload("res://game/autoload/PlayerState.gd")
+
+class SurgeHitbox extends Strike:
+	var volume := CylinderShape3D.new()
+
+	func _on_area_entered(area: Area3D) -> void:
+		# Large hurtboxes may overlap the rim while their centers are beyond it.
+		var offset := area.global_position - global_position
+		offset.y = 0.0
+		if offset.length_squared() <= volume.radius * volume.radius:
+			super(area)
 
 enum Action { IDLE, LIGHT, HEAVY, DODGE, BLOCK, SPECIAL }
 signal combat_action_performed(action_id: int)
@@ -11,6 +22,7 @@ signal block_changed(active: bool)
 signal damaged(hit: Hit)
 signal landed(hit: Hit)
 signal defeated
+signal surge_released(radius: float)
 
 ## Zero selects the role default. Any positive override is respected.
 @export var max_hp := 0.0
@@ -29,6 +41,15 @@ signal defeated
 @export var block_absorption := 0.7
 @export var light_force := 2.5
 @export var heavy_force := 12.0
+@export var special_cost := 50.0
+@export var special_cooldown := 3.0
+@export var special_damage := 40.0
+@export var special_radius := 4.5
+@export var special_force := 18.0
+const CHARGE := 0.18
+const SURGE_IFRAMES := 0.40
+var special_remaining := 0.0
+var surge: SurgeHitbox
 @export var hitbox: Strike
 @export var hurtbox: Receiver
 
@@ -61,7 +82,7 @@ func _ready() -> void:
 
 
 func locked() -> bool:
-	return hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE]
+	return hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE, Action.SPECIAL]
 
 
 func _begin(next: Action, direction: Vector3) -> void:
@@ -75,11 +96,50 @@ func _begin(next: Action, direction: Vector3) -> void:
 	combat_action_performed.emit(next)
 
 
-# The special ability calls this only after paying its energy cost.
+func setup_surge(body: CharacterBody3D) -> void:
+	surge = SurgeHitbox.new()
+	surge.name = "SurgeHitbox"
+	surge.team = "player"
+	surge.monitoring = false
+	surge.monitorable = false
+	surge.volume.radius = special_radius
+	surge.volume.height = 2.1
+	var shape := CollisionShape3D.new()
+	shape.shape = surge.volume
+	shape.position.y = 1.05
+	surge.add_child(shape)
+	body.add_child(surge)
+
+
+func special(stats: Stats) -> bool:
+	if not surge or locked() or special_remaining > 0.0 or stats.energy < special_cost:
+		return false
+	stats.add_energy(-special_cost)
+	special_remaining = special_cooldown
+	_block(false)
+	hurtbox.is_invincible = true
+	_begin(Action.SPECIAL, _direction)
+	return true
+
+
 func report_special() -> void:
 	_idle_time = 0.0
 	_idle_sent = false
 	combat_action_performed.emit(Action.SPECIAL)
+
+
+func _surge_tick() -> void:
+	if not _opened and elapsed >= CHARGE:
+		_opened = true
+		surge.volume.radius = special_radius
+		surge.open(true, special_damage, special_force)
+		surge_released.emit(special_radius)
+		_hit_stop(0.075)
+	if elapsed >= CHARGE + 0.1 and surge._active:
+		surge.close()
+	if elapsed + 0.000001 >= SURGE_IFRAMES:
+		hurtbox.is_invincible = false
+		action = Action.IDLE
 
 
 func attack(heavy: bool, direction: Vector3) -> void:
@@ -120,6 +180,8 @@ func _block(active: bool) -> void:
 func _interrupt(seconds: float) -> void:
 	_block(false)
 	hitbox.close()
+	if surge:
+		surge.close()
 	action = Action.IDLE
 	combo_step = 0
 	_queued = false
@@ -180,6 +242,7 @@ func reset() -> void:
 	hp = max_hp
 	stamina = max_stamina
 	cooldown = 0.0
+	special_remaining = 0.0
 	impulse = Vector3.ZERO
 	hurtbox.is_invincible = false
 	_block_held = false
@@ -191,6 +254,9 @@ func tick(delta: float, moving: bool) -> void:
 	if hp <= 0.0:
 		return
 	cooldown = move_toward(cooldown, 0.0, delta)
+	special_remaining = move_toward(special_remaining, 0.0, delta)
+	if special_remaining < 0.000001:
+		special_remaining = 0.0
 	stun = move_toward(stun, 0.0, delta)
 	elapsed += delta
 	hold_block(_block_held)
@@ -205,6 +271,8 @@ func tick(delta: float, moving: bool) -> void:
 		if elapsed + 0.000001 >= dodge_duration:
 			hurtbox.is_invincible = false
 			action = Action.IDLE
+	elif action == Action.SPECIAL:
+		_surge_tick()
 	elif action in [Action.LIGHT, Action.HEAVY]:
 		_swing()
 	motion += impulse
