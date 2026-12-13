@@ -1,5 +1,8 @@
 extends Node3D
 
+# The standalone arena can use a scene-local PlayerState. Only serialized values cross reloads.
+static var _reload_save := {}
+
 const PLAYER := preload("res://Player.tscn")
 const Animator := preload("res://game/characters/CharacterAnimator.gd")
 const Materials := preload("res://game/characters/FactionMaterials.gd")
@@ -45,6 +48,11 @@ func _ready() -> void:
 	player = PLAYER.instantiate() as Controller
 	add_child(player)
 	player.global_transform = $Markers/spawn_player.global_transform
+	if not _reload_save.is_empty():
+		player.stats.from_dict(_reload_save)
+		_reload_save = {}
+		player.stats.reset_for_mission()
+	$UpgradeOverlay.reload_requested.connect(_reload_arena, CONNECT_DEFERRED)
 	$CombatHUD.bind_player(player)
 	get_viewport().size_changed.connect(_resize_debug)
 	_resize_debug()
@@ -220,7 +228,21 @@ func _toggle_dummies() -> void:
 		dummy.process_mode = Node.PROCESS_MODE_INHERIT if _dummies_enabled else Node.PROCESS_MODE_DISABLED
 
 
+func _reload_arena() -> void:
+	if not is_inside_tree() or not is_instance_valid(player):
+		return
+	_reload_save = player.stats.to_dict()
+	var result := get_tree().reload_current_scene()
+	if result != OK:
+		_reload_save = {}
+		push_error(error_string(result))
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		_reload_arena.call_deferred()
+		return
 	if not is_instance_valid(player) or player.combat.hp <= 0.0:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -289,6 +311,7 @@ func _process(delta: float) -> void:
 	readout.text += "\nLast hit   " + _last_hit
 	readout.text += "\nClick to capture | Esc release | Shift sprint | J jump"
 	readout.text += "\n[F/MMB] Lock-On   [P] Upgrades   [O] +100 Shards"
+	readout.text += "\n[Backspace] Reload arena"
 	readout.text += "\nLMB/X light | RMB/Y heavy | Space/A dodge | Q/LB block"
 	readout.text += "\nT guard swing | H dummies | K shake | 9 faction"
 	readout.text += "\nEnemies %d / 8   Intent %s   %s" % [

@@ -67,11 +67,17 @@ func recent_actions(count := 16) -> Array[int]:
 func reset_session(mission_id: String = "") -> void:
 	_actions.clear()
 	_timestamps.clear()
-	_sent_at.clear()
 	_last_result = _seq
 	last_predicted_probs = []
-	if is_service_online:
+	_next_local = 0
+	_awaiting_since = -1
+	if is_inside_tree() and is_service_online:
 		send({"type": "reset", "mission_id": mission_id})
+	# Discard queued unsequenced replies from the previous mission as well.
+	_udp.close()
+	_sent_at.clear()
+	_next_ping = 0
+	_next_bind = 0
 
 
 func set_forced_fallback(enabled: bool) -> void:
@@ -129,10 +135,18 @@ func emit_mock_message(msg: Dictionary) -> void:
 	message.emit(msg)
 
 
+func _live(node: Variant) -> bool:
+	return is_instance_valid(node) and node is Enemy and node.is_inside_tree() \
+		and not node.is_queued_for_deletion() and node.is_in_group("enemies") \
+		and node.hp > 0 and node.state != Enemy.State.REBOOTING
+
+
 func _active_enemies() -> Dictionary:
 	var active := {}
+	if not is_inside_tree():
+		return active
 	for enemy in get_tree().get_nodes_in_group("enemies"):
-		if enemy is Enemy and not enemy.is_queued_for_deletion() and enemy.hp > 0.0 and enemy.state != Enemy.State.REBOOTING:
+		if _live(enemy):
 			active[enemy.eid] = enemy
 	return active
 
@@ -262,9 +276,9 @@ func _probabilities(value: Variant) -> Array:
 func _dispatch(active: Dictionary, eid: int, intent: Variant, probs: Array) -> void:
 	if not intent is String or intent not in Enemy.INTENTS:
 		return
-	var enemy := active.get(eid) as Enemy
-	if not is_instance_valid(enemy) or enemy.is_queued_for_deletion() or not enemy.is_in_group("enemies"):
+	if not _live(active.get(eid)):
 		return
+	var enemy := active[eid] as Enemy
 	enemy.apply_ai_intent(intent, probs)
 	intent_dispatched.emit(eid, intent, probs)
 
@@ -277,8 +291,8 @@ func _local_predict(active: Dictionary) -> void:
 	for action in recent:
 		probs[action] += 1.0 / recent.size()
 	last_predicted_probs = probs
-	for enemy: Enemy in active.values():
-		if randf() >= enemy.adaptivity:
+	for enemy in active.values():
+		if not _live(enemy) or randf() >= enemy.adaptivity:
 			continue
 		var action: int = recent.pick_random()
 		_dispatch(active, enemy.eid, RESPONSES[action].pick_random(), probs)

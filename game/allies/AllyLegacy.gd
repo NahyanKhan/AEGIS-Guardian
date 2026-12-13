@@ -38,9 +38,12 @@ func _support() -> void:
 		return
 	sync_wait = sync_interval
 	var radius := maxf(1.0,global_position.distance_to(player.global_position))
-	Armor.wave(self,global_position+Vector3.UP*0.1,Color("00c7fd"),radius,0.52)
-	Armor.wave(self,global_position+Vector3.UP*0.16,Color("ffb800"),radius,0.65)
-	Armor.wave(self,player.global_position+Vector3.UP*0.72,Color("00c7fd"),1.35,0.55)
+	var fx := FX.get_for_scene(get_tree())
+	if fx:
+		fx.play_wave(global_position+Vector3.UP*0.1,Color("00c7fd"),radius,0.52)
+		fx.play_wave(global_position+Vector3.UP*0.16,Color("ffb800"),radius,0.65)
+		fx.play_wave(player.global_position+Vector3.UP*0.72,Color("00c7fd"),1.35,0.55)
+	Events.cue(get_tree(), "legacy_heal", global_position)
 	player.call("guardian_sync")
 	guardian_sync.emit()
 
@@ -116,8 +119,10 @@ func _advance_attack() -> void:
 			animator.play_heavy()
 			hitbox.open(true,strike_damage,12.0)
 			var origin := global_position - global_basis.z * 1.3
-			Armor.wave(self,origin+Vector3.UP*0.48,Color("00c7fd"),1.8,0.3)
-			Armor.wave(self,origin+Vector3.UP*0.53,Color("ffb800"),1.5,0.24,true)
+			var fx := FX.get_for_scene(get_tree())
+			if fx:
+				fx.play_wave(origin+Vector3.UP*0.48,Color("00c7fd"),1.8,0.3)
+				fx.play_wave(origin+Vector3.UP*0.53,Color("ffb800"),1.5,0.24)
 		if elapsed >= strike_delay + 0.15:
 			_finish_attack()
 		return

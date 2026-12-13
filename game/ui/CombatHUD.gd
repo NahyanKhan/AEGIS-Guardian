@@ -18,6 +18,8 @@ const TITLES := {
 
 @onready var layout: Control = $Layout
 var player: Controller
+var _boss: Boss
+var _ally: Legacy
 var vitals: Panel
 var hp: ProgressBar
 var trail: ProgressBar
@@ -187,14 +189,21 @@ func show_toast(text: String) -> void:
 
 
 func bind_player(body: Controller) -> void:
-	if is_instance_valid(player) and player.combat.surge_released.is_connected(_surge):
+	if is_instance_valid(player) and is_instance_valid(player.combat) and player.combat.surge_released.is_connected(_surge):
 		player.combat.surge_released.disconnect(_surge)
 		player.combat.feedback.disconnect(show_number)
-	player = body
+	player = body if is_instance_valid(body) and body.is_node_ready() and body.is_inside_tree() else null
 	if player:
 		player.combat.surge_released.connect(_surge)
 		player.combat.feedback.connect(show_number)
 		trail.value = player.combat.hp / player.combat.max_hp
+
+
+func _exit_tree() -> void:
+	bind_player(null)
+	_bind_encounter(null, null)
+	if fade and fade.is_valid():
+		fade.kill()
 
 
 func _surge(_radius: float) -> void:
@@ -210,9 +219,10 @@ func _guardian_sync() -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(player) or not player.is_inside_tree():
+	if not is_instance_valid(player) or not player.is_inside_tree() or player.is_queued_for_deletion():
+		bind_player(null)
 		var body := get_tree().get_first_node_in_group("player") as Controller
-		if body and body.is_node_ready():
+		if body and body.is_node_ready() and not body.is_queued_for_deletion():
 			bind_player(body)
 	vitals.visible = is_instance_valid(player) and player.is_inside_tree() and not player.is_queued_for_deletion()
 	network.visible = vitals.visible
@@ -304,27 +314,41 @@ func _update_player(delta: float) -> void:
 		prediction.text = "READING COMBAT PATTERNS…"
 
 
+func _bind_encounter(boss: Boss, ally: Legacy) -> void:
+	if not is_instance_valid(_boss) or _boss != boss:
+		if is_instance_valid(_boss) and _boss.boss_phase_changed.is_connected(_phase_changed):
+			_boss.boss_phase_changed.disconnect(_phase_changed)
+		_boss = boss
+		if boss:
+			boss.boss_phase_changed.connect(_phase_changed)
+			var info: Array = TITLES.get(boss.enemy_type, [boss.enemy_type.to_upper(), CYAN])
+			title.text = info[0]
+			phase.modulate = info[1]
+			boss_hp.get_theme_stylebox("fill").bg_color = info[1]
+	if not is_instance_valid(_ally) or _ally != ally:
+		if is_instance_valid(_ally) and _ally.guardian_sync.is_connected(_guardian_sync):
+			_ally.guardian_sync.disconnect(_guardian_sync)
+		_ally = ally
+		if ally:
+			ally.guardian_sync.connect(_guardian_sync)
+
+
 func _update_encounter() -> void:
 	var boss: Boss
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if node is Boss and node.hp > 0 and not node.is_queued_for_deletion():
 			boss = node
 			break
+	var ally := get_tree().get_first_node_in_group("allies") as Legacy
+	if ally and ally.is_queued_for_deletion():
+		ally = null
+	_bind_encounter(boss, ally)
 	encounter.visible = boss != null
 	if boss:
-		if not boss.boss_phase_changed.is_connected(_phase_changed):
-			boss.boss_phase_changed.connect(_phase_changed)
-			var info: Array = TITLES.get(boss.enemy_type, [boss.enemy_type.to_upper(), CYAN])
-			title.text = info[0]
-			phase.modulate = info[1]
-			boss_hp.get_theme_stylebox("fill").bg_color = info[1]
 		phase.text = "PHASE %d" % boss.phase
 		boss_hp.value = boss.hp / boss.max_hp
-	var ally := get_tree().get_first_node_in_group("allies") as Legacy
-	companion.visible = ally != null and not ally.is_queued_for_deletion()
+	companion.visible = ally != null
 	if companion.visible:
-		if not ally.guardian_sync.is_connected(_guardian_sync):
-			ally.guardian_sync.connect(_guardian_sync)
 		ally_hp.value = ally.hp / ally.max_hp
 		ally_state.text = "ENGAGING" if is_instance_valid(ally.target) else "FOLLOWING"
 		if ally.hp <= 0:

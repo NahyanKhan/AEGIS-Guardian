@@ -29,6 +29,8 @@ func _ready() -> void:
 
 
 func bind_events() -> void:
+	if not is_inside_tree():
+		return
 	var bus := get_node_or_null("/root/GameEvents") as EventBus
 	if not bus:
 		bus = get_tree().get_first_node_in_group("arena_event_bus") as EventBus
@@ -69,6 +71,8 @@ func purchase_upgrade(id: String) -> bool:
 		set_hp(hp + 40.0)
 	data_shards_changed.emit(data_shards)
 	upgrade_purchased.emit(id, upgrades[id])
+	if is_inside_tree():
+		EventBus.cue(get_tree(), "ui_upgrade", Vector3.ZERO)
 	return true
 
 
@@ -94,6 +98,8 @@ func get_stamina_regen_multiplier() -> float:
 
 func set_hp(new_hp: float) -> void:
 	hp = clampf(new_hp, 0.0, max_hp)
+	if not is_inside_tree():
+		return
 	var events := get_node_or_null("/root/GameEvents") as EventBus
 	if events:
 		events.player_hp_changed.emit(hp, max_hp)
@@ -123,8 +129,13 @@ func buy_upgrade(chip: String) -> bool:
 	var tier: int = get_chip_tier(chip) + 1
 	points -= cost
 	chips[chip] = tier
-	var events: EventBus = get_node("/root/GameEvents") as EventBus
-	events.upgrade_applied.emit(chip, tier)
+	if is_inside_tree():
+		var events := get_node_or_null("/root/GameEvents") as EventBus
+		if not events:
+			events = get_tree().get_first_node_in_group("arena_event_bus") as EventBus
+		if events:
+			events.upgrade_applied.emit(chip, tier)
+		EventBus.cue(get_tree(), "ui_upgrade", Vector3.ZERO)
 	return true
 
 
@@ -161,6 +172,18 @@ func from_dict(d: Dictionary) -> void:
 	for chip: String in VALID_CHIPS:
 		chips[chip] = int(saved_chips[chip])
 	progression_restored.emit()
+
+
+func reset_for_mission(keep_upgrades: bool = true) -> void:
+	if not keep_upgrades:
+		reset_defaults()
+	else:
+		energy = 0.0
+		hp = max_hp
+		progression_restored.emit()
+	if is_inside_tree():
+		bind_events()
+		set_hp(max_hp)
 
 
 func reset_defaults() -> void:

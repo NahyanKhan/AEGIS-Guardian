@@ -18,19 +18,40 @@ var _next_eid: int = 1
 var _issued: Array[WeakRef] = []
 
 
-func active_count() -> int:
-	# Count issued bodies before the caller adds them to the scene as well.
-	var count := 0
+func _prune() -> void:
 	for i in range(_issued.size() - 1, -1, -1):
-		var body := _issued[i].get_ref() as CharacterBody3D
-		if not body or body.is_queued_for_deletion() or not body.is_in_group("enemies"):
+		var body := _issued[i].get_ref() as Enemy
+		if not body or body.is_queued_for_deletion() or (body.is_node_ready() and not body.is_inside_tree()):
 			_issued.remove_at(i)
-		elif not body.is_inside_tree() or not is_inside_tree():
+
+
+func get_active_enemies() -> Array[Node]:
+	_prune()
+	var active: Array[Node] = []
+	if not is_inside_tree():
+		return active
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(enemy) and enemy is Enemy and not enemy.is_queued_for_deletion() \
+				and enemy.hp > 0 and enemy.state != Enemy.State.REBOOTING:
+			active.append(enemy)
+	return active
+
+
+func clear_all_spawned() -> void:
+	for ref in _issued:
+		var body := ref.get_ref() as Enemy
+		if body and not body.is_queued_for_deletion():
+			body.queue_free()
+	_issued.clear()
+
+
+func active_count() -> int:
+	var count := get_active_enemies().size()
+	# Reserve slots between spawn() and the caller's add_child().
+	for ref in _issued:
+		var body := ref.get_ref() as Enemy
+		if body and body.is_in_group("enemies") and (not body.is_inside_tree() or not is_inside_tree()):
 			count += 1
-	if is_inside_tree():
-		for enemy in get_tree().get_nodes_in_group("enemies"):
-			if not enemy.is_queued_for_deletion():
-				count += 1
 	return count
 
 
@@ -53,8 +74,7 @@ func spawn(type: String, pos: Vector3, params: Dictionary = {}) -> CharacterBody
 	body.hp = body.max_hp
 	if body is Boss:
 		body.factory = self
-	if not ally:
-		_issued.append(weakref(body))
+	_issued.append(weakref(body))
 	body.name = "%s_%d" % [type, eid]
 	body.position = pos
 	body.collision_layer = 2 if ally else 4

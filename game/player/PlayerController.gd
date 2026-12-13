@@ -3,6 +3,7 @@ extends CharacterBody3D
 const Animator := preload("res://game/characters/CharacterAnimator.gd")
 const Armor := preload("res://game/characters/ArmorAttachments.gd")
 const CYAN := Color("00c7fd")
+const FX := preload("res://game/vfx/CombatVFX.gd")
 const Combat := preload("res://game/combat/CombatComponent.gd")
 const Hit := preload("res://game/combat/HitData.gd")
 const State := preload("res://game/autoload/PlayerState.gd")
@@ -68,6 +69,7 @@ func get_facing_direction() -> Vector3:
 
 
 func _ready() -> void:
+	_warm_fx.call_deferred()
 	stats = get_node_or_null("/root/PlayerState") as State
 	if stats == null:
 		stats = State.new()
@@ -111,6 +113,22 @@ func _ready() -> void:
 			node.timeline_length = combat.dodge_duration
 	if combat.hp <= 0.0:
 		_reboot()
+
+
+func _warm_fx() -> void:
+	if is_inside_tree():
+		FX.get_for_scene(get_tree())
+
+
+func _exit_tree() -> void:
+	locked_target = null
+	if is_instance_valid(pivot):
+		pivot.focus = null
+	if is_instance_valid(ai_link) and ai_link.is_inside_tree():
+		ai_link.reset_session()
+	Engine.time_scale = 1.0
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _upgraded(_id: String, _level: int) -> void:
@@ -202,18 +220,26 @@ func _animate(action: int) -> void:
 	match action:
 		Combat.Action.LIGHT: character_animator.play_combo(combat.combo_step)
 		Combat.Action.HEAVY: character_animator.play_heavy()
-		Combat.Action.DODGE: character_animator.play_dodge()
+		Combat.Action.DODGE:
+			character_animator.play_dodge()
+			var fx := FX.get_for_scene(get_tree())
+			if fx:
+				fx.play_dodge_afterimage(global_position, visual.global_basis)
 		Combat.Action.SPECIAL:
 			character_animator.play_heavy()
 			$VisualRoot/Armor.flare(Combat.SURGE_IFRAMES)
-			Armor.wave(self, global_position + Vector3.UP * 0.1, CYAN, 1.0, Combat.CHARGE)
+			var fx := FX.get_for_scene(get_tree())
+			if fx:
+				fx.play_wave(global_position + Vector3.UP * 0.1, CYAN, 1.0, Combat.CHARGE)
 
 
 func _release_surge(radius: float) -> void:
 	pivot.add_trauma(0.95)
-	Armor.wave(self, global_position + Vector3.UP * 0.09, CYAN, radius, 0.33, true)
-	Armor.wave(self, global_position + Vector3.UP * 0.15, CYAN, radius, 0.38)
-	Armor.wave(self, global_position + Vector3.UP * 0.65, CYAN, radius, 0.48)
+	var fx := FX.get_for_scene(get_tree())
+	if fx:
+		fx.play_wave(global_position + Vector3.UP * 0.09, CYAN, radius, 0.33)
+		fx.play_wave(global_position + Vector3.UP * 0.15, CYAN, radius, 0.38)
+		fx.play_wave(global_position + Vector3.UP * 0.65, CYAN, radius, 0.48)
 
 
 func _damaged(hit: Hit) -> void:

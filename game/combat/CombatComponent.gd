@@ -5,6 +5,8 @@ const Hit := preload("res://game/combat/HitData.gd")
 const Strike := preload("res://game/combat/Hitbox.gd")
 const Receiver := preload("res://game/combat/Hurtbox.gd")
 const Stats := preload("res://game/autoload/PlayerState.gd")
+const FX := preload("res://game/vfx/CombatVFX.gd")
+const Events := preload("res://game/autoload/GameEvents.gd")
 
 class SurgeHitbox extends Strike:
 	var volume := CylinderShape3D.new()
@@ -116,6 +118,8 @@ func _begin(next: Action, direction: Vector3) -> void:
 	_queued = false
 	_idle_time = 0.0
 	_idle_sent = false
+	if next == Action.DODGE:
+		Events.cue(get_tree(), "dodge_whoosh", hurtbox.global_position, 0.75)
 	combat_action_performed.emit(next)
 
 
@@ -176,6 +180,7 @@ func _surge_tick() -> void:
 		_opened = true
 		surge.volume.radius = special_radius
 		surge.open(true, special_damage, special_force)
+		Events.cue(get_tree(), "special_surge", hurtbox.global_position)
 		surge_released.emit(special_radius)
 		_hit_stop(0.075)
 	if elapsed >= CHARGE + 0.1 and surge._active:
@@ -252,6 +257,7 @@ func _receive(hit: Hit) -> void:
 			stamina = maxf(0.0, stamina - block_cost)
 		hit.guard_broken = hit.guard_break or stamina <= 0.0
 	hp = maxf(0.0, hp - hit.damage)
+	FX.impact(get_tree(), hurtbox.global_position + Vector3.UP, hit)
 	if not hit.blocked or hit.guard_broken or hp <= 0.0:
 		_interrupt(0.7 if hit.guard_broken else 0.22)
 	impulse = hit.direction * hit.knockback * (0.2 if hit.blocked else 1.0)
@@ -260,7 +266,15 @@ func _receive(hit: Hit) -> void:
 	damaged.emit(hit)
 	if hp <= 0.0:
 		hurtbox.is_invincible = true
+		_reboot_effect()
 		defeated.emit()
+
+
+func _reboot_effect() -> void:
+	var fx := FX.get_for_scene(get_tree())
+	if fx:
+		fx.play_reboot_burst(hurtbox.global_position, Color("00c7fd") if surge else Color("ffaf34"))
+	Events.cue(get_tree(), "unit_reboot", hurtbox.global_position)
 
 
 func _contact(hit: Hit) -> void:
@@ -283,7 +297,7 @@ func _hit_stop(duration: float) -> void:
 func _exit_tree() -> void:
 	_freezes -= _local_freezes
 	_local_freezes = 0
-	if _freezes == 0:
+	if _freezes == 0 or surge:
 		Engine.time_scale = 1.0
 
 
@@ -361,6 +375,11 @@ func _swing() -> void:
 	var duration := heavy_duration if heavy else light_duration
 	if elapsed >= windup and not _opened:
 		_opened = true
+		var origin := hurtbox.global_position + Vector3.UP
+		var fx := FX.get_for_scene(get_tree())
+		if fx:
+			fx.play_swing_arc(origin, _direction, combo_step, heavy)
+		Events.cue(get_tree(), "swing_heavy" if heavy else "swing_light", origin, 1.0 if heavy else 0.65)
 		hitbox.open(heavy, heavy_damage if heavy else light_damage, heavy_force if heavy else light_force)
 	if elapsed >= windup + 0.12:
 		hitbox.close()

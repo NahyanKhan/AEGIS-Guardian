@@ -6,6 +6,8 @@ const Hit := preload("res://game/combat/HitData.gd")
 const Strike := preload("res://game/combat/Hitbox.gd")
 const Receiver := preload("res://game/combat/Hurtbox.gd")
 const Events := preload("res://game/autoload/GameEvents.gd")
+const FX := preload("res://game/vfx/CombatVFX.gd")
+const Palette := preload("res://game/characters/FactionMaterials.gd")
 const INTENTS := ["block", "dodge_back", "heavy_punish", "guard_break", "keep_distance", "rush"]
 const COUNTERS := ["block", "dodge_back", "heavy_punish"]
 enum State { IDLE, CHASE, ATTACK, BLOCK, DODGE, RETREAT, STAGGER, REBOOTING }
@@ -37,7 +39,15 @@ var pending := ""
 var reaction := 0.0
 var recovery := 0.0
 var flash := 0.0
-var striking := false
+var striking := false:
+	set(value):
+		if value and not striking and is_node_ready():
+			var origin := global_position + Vector3.UP * size_factor
+			Events.cue(get_tree(), "swing_heavy" if heavy else "swing_light", origin, 0.9 if heavy else 0.55)
+			var fx := FX.get_for_scene(get_tree())
+			if fx:
+				fx.play_swing_arc(origin, -global_basis.z, 1, heavy)
+		striking = value
 var heavy := false
 var strike_damage := 0.0
 var strike_delay := 0.0
@@ -54,6 +64,8 @@ var _last_tag := ""
 
 
 func _ready() -> void:
+	if has_signal("boss_phase_changed"):
+		connect("boss_phase_changed", _phase_cue)
 	hp = max_hp
 	hurtbox.hit_received.connect(_receive)
 	var rig := model.instantiate() as Node3D
@@ -79,6 +91,10 @@ func _ready() -> void:
 	_pulse.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_pulse.emission_enabled = true
 	_pulse.emission_energy_multiplier = 2.0
+
+
+func _phase_cue(_boss_id: String, _phase: int) -> void:
+	Events.cue(get_tree(), "boss_phase", global_position)
 
 
 func get_state_name() -> String:
@@ -128,9 +144,23 @@ func _enter(next: State, duration := 0.0) -> void:
 	hurtbox.is_invincible = state in [State.DODGE, State.REBOOTING]
 	match state:
 		State.BLOCK: animator.set_blocking(true)
-		State.DODGE: animator.play_dodge()
+		State.ATTACK:
+			if is_in_group("enemies"):
+				Events.cue(get_tree(), "enemy_telegraph", global_position, 0.75)
+		State.DODGE:
+			animator.play_dodge()
+			Events.cue(get_tree(), "dodge_whoosh", global_position, 0.6)
+			var fx := FX.get_for_scene(get_tree())
+			if fx:
+				fx.play_dodge_afterimage(global_position, global_basis)
 		State.STAGGER: animator.play_hit()
-		State.REBOOTING: animator.play_reboot()
+		State.REBOOTING:
+			animator.play_reboot()
+			Events.cue(get_tree(), "unit_reboot", global_position)
+			var fx := FX.get_for_scene(get_tree())
+			if fx:
+				var colors: Array = Palette.PALETTES.get(faction, Palette.PALETTES.drone)
+				fx.play_reboot_burst(global_position, Color(colors[1]))
 
 
 func _face(offset: Vector3) -> void:
@@ -299,7 +329,9 @@ func _receive(hit: Hit) -> void:
 		hit.blocked = not hit.guard_broken
 		if hit.blocked:
 			hit.damage *= 0.3
-	hit.damage *= _damage_scale(rear)
+	var multiplier := _damage_scale(rear)
+	hit.damage *= multiplier
+	FX.impact(get_tree(), global_position + Vector3.UP * size_factor, hit, multiplier > 1.0)
 	hp = maxf(0.0, hp - hit.damage)
 	flash = 0.1
 	impulse = hit.direction * hit.knockback * (0.2 if hit.blocked else 1.0)

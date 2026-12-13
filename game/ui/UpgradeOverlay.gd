@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+signal reload_requested
+
 const Stats := preload("res://game/autoload/PlayerState.gd")
 const NAMES := ["Chassis Plating", "Plasma Overclock", "Arc Capacitor", "Kinetic Thrusters"]
 const CYAN := Color("00c7fd")
@@ -78,7 +80,7 @@ func _resize() -> void:
 
 
 func open(state: Stats) -> void:
-	if visible or not is_instance_valid(state):
+	if visible or not is_instance_valid(state) or state.is_queued_for_deletion():
 		return
 	stats = state
 	_paused = get_tree().paused
@@ -86,6 +88,7 @@ func open(state: Stats) -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	stats.data_shards_changed.connect(_refresh)
+	stats.tree_exiting.connect(close)
 	_refresh(stats.data_shards)
 	show()
 
@@ -94,20 +97,31 @@ func close() -> void:
 	if not visible:
 		return
 	hide()
-	if is_instance_valid(stats):
+	if is_instance_valid(stats) and stats.data_shards_changed.is_connected(_refresh):
 		stats.data_shards_changed.disconnect(_refresh)
+	if is_instance_valid(stats) and stats.tree_exiting.is_connected(close):
+		stats.tree_exiting.disconnect(close)
+	stats = null
 	get_tree().paused = _paused
 	Input.mouse_mode = _mouse
 
 
 func _exit_tree() -> void:
-	close()
+	if visible:
+		close()
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Engine.time_scale = 1.0
 
 
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
+		KEY_BACKSPACE:
+			if not reload_requested.has_connections():
+				return
+			reload_requested.emit()
 		KEY_P, KEY_ESCAPE: close()
 		KEY_1, KEY_2, KEY_3, KEY_4: _buy(event.keycode - KEY_1)
 		_: return
@@ -115,7 +129,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _buy(index: int) -> void:
-	stats.purchase_upgrade(Stats.UPGRADES[index])
+	if is_instance_valid(stats) and not stats.is_queued_for_deletion():
+		stats.purchase_upgrade(Stats.UPGRADES[index])
 
 
 func _refresh(amount: int) -> void:
