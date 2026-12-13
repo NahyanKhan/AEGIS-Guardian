@@ -5,6 +5,13 @@
 
 [ext_resource type="PackedScene" path="res://game/characters/CharacterVisual.tscn" id="3_visual"]
 
+[ext_resource type="Script" path="res://game/combat/CombatComponent.gd" id="4_combat"]
+[ext_resource type="Script" path="res://game/combat/Hitbox.gd" id="5_hit"]
+[ext_resource type="Script" path="res://game/combat/Hurtbox.gd" id="6_hurt"]
+
+[sub_resource type="BoxShape3D" id="Reach"]
+size = Vector3(1.45, 1.35, 1.9)
+
 [sub_resource type="CapsuleShape3D" id="Body"]
 radius = 0.4
 height = 1.8
@@ -33,3 +40,31 @@ margin = 0.25
 [node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
 current = true
 fov = 70.0
+
+[node name="PlayerHurtbox" type="Area3D" parent="."]
+collision_layer = 8
+collision_mask = 8
+monitoring = false
+script = ExtResource("6_hurt")
+team = "player"
+
+[node name="Shape" type="CollisionShape3D" parent="PlayerHurtbox"]
+position = Vector3(0, 0.9, 0)
+shape = SubResource("Body")
+
+[node name="PlayerHitbox" type="Area3D" parent="VisualRoot"]
+collision_layer = 8
+collision_mask = 8
+monitoring = false
+monitorable = false
+script = ExtResource("5_hit")
+team = "player"
+
+[node name="Shape" type="CollisionShape3D" parent="VisualRoot/PlayerHitbox"]
+position = Vector3(0, 1, -1.05)
+shape = SubResource("Reach")
+
+[node name="CombatComponent" type="Node" parent="." node_paths=PackedStringArray("hitbox", "hurtbox")]
+script = ExtResource("4_combat")
+hitbox = NodePath("../VisualRoot/PlayerHitbox")
+hurtbox = NodePath("../PlayerHurtbox")

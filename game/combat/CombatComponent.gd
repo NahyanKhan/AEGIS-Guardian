@@ -1,0 +1,236 @@
+class_name CombatComponent
+extends Node
+
+const Hit := preload("res://game/combat/HitData.gd")
+const Strike := preload("res://game/combat/Hitbox.gd")
+const Receiver := preload("res://game/combat/Hurtbox.gd")
+
+enum Action { IDLE, LIGHT, HEAVY, DODGE, BLOCK, SPECIAL }
+signal combat_action_performed(action_id: int)
+signal block_changed(active: bool)
+signal damaged(hit: Hit)
+signal landed(hit: Hit)
+signal defeated
+
+@export var max_hp := 100.0
+@export var light_damage := 10.0
+@export var heavy_damage := 25.0
+@export var light_duration := 0.45
+@export var heavy_duration := 0.85
+@export var light_windup := 0.12
+@export var heavy_windup := 0.35
+@export var dodge_duration := 0.35
+@export var dodge_cooldown := 0.8
+@export var max_stamina := 100.0
+@export var stamina_regen := 22.0
+@export var block_drain := 12.0
+@export var block_cost := 20.0
+@export var block_absorption := 0.7
+@export var light_force := 2.5
+@export var heavy_force := 12.0
+@export var hitbox: Strike
+@export var hurtbox: Receiver
+
+var hp: float
+var stamina: float
+var combo_step := 0
+var cooldown := 0.0
+var action := Action.IDLE
+var impulse := Vector3.ZERO
+var motion := Vector3.ZERO
+var elapsed := 0.0
+var stun := 0.0
+var _direction := Vector3.FORWARD
+var _queued := false
+var _opened := false
+var _block_held := false
+var _idle_time := 0.0
+var _idle_sent := false
+static var _freezes := 0
+var _local_freezes := 0
+
+
+func _ready() -> void:
+	hp = max_hp
+	stamina = max_stamina
+	hurtbox.hit_received.connect(_receive)
+	hitbox.contact.connect(_contact)
+
+
+func locked() -> bool:
+	return hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE]
+
+
+func _begin(next: Action, direction: Vector3) -> void:
+	_direction = direction.normalized()
+	action = next
+	elapsed = 0.0
+	_opened = false
+	_queued = false
+	_idle_time = 0.0
+	_idle_sent = false
+	combat_action_performed.emit(next)
+
+
+# The special ability calls this only after paying its energy cost.
+func report_special() -> void:
+	_idle_time = 0.0
+	_idle_sent = false
+	combat_action_performed.emit(Action.SPECIAL)
+
+
+func attack(heavy: bool, direction: Vector3) -> void:
+	if not heavy and action == Action.LIGHT and combo_step < 3 and elapsed >= light_duration * 0.6:
+		_queued = true
+		return
+	if locked() or hurtbox.is_blocking:
+		return
+	combo_step = 0 if heavy else 1
+	_begin(Action.HEAVY if heavy else Action.LIGHT, direction)
+
+
+func dodge(direction: Vector3) -> void:
+	if locked() or cooldown > 0.0:
+		return
+	_block(false)
+	cooldown = dodge_cooldown
+	hurtbox.is_invincible = true
+	_begin(Action.DODGE, direction)
+
+
+func hold_block(held: bool) -> void:
+	_block_held = held
+	_block(held and not locked() and stamina > 0.0)
+
+
+func _block(active: bool) -> void:
+	if active == hurtbox.is_blocking:
+		return
+	hurtbox.is_blocking = active
+	if active:
+		_begin(Action.BLOCK, _direction)
+	else:
+		action = Action.IDLE
+	block_changed.emit(active)
+
+
+func _interrupt(seconds: float) -> void:
+	_block(false)
+	hitbox.close()
+	action = Action.IDLE
+	combo_step = 0
+	_queued = false
+	motion = Vector3.ZERO
+	stun = seconds
+
+
+func _receive(hit: Hit) -> void:
+	if hp <= 0.0:
+		hit.evaded = true
+		hit.damage = 0.0
+		return
+	if hit.evaded:
+		damaged.emit(hit)
+		return
+	if hurtbox.is_blocking:
+		if not hit.guard_break:
+			hit.blocked = true
+			hit.damage *= 1.0 - block_absorption
+			stamina = maxf(0.0, stamina - block_cost)
+		hit.guard_broken = hit.guard_break or stamina <= 0.0
+	hp = maxf(0.0, hp - hit.damage)
+	if not hit.blocked or hit.guard_broken or hp <= 0.0:
+		_interrupt(0.7 if hit.guard_broken else 0.22)
+	impulse = hit.direction * hit.knockback * (0.2 if hit.blocked else 1.0)
+	damaged.emit(hit)
+	if hp <= 0.0:
+		hurtbox.is_invincible = true
+		defeated.emit()
+
+
+func _contact(hit: Hit) -> void:
+	landed.emit(hit)
+	if not hit.evaded:
+		_hit_stop(0.075 if hit.heavy else 0.045)
+
+
+func _hit_stop(duration: float) -> void:
+	_freezes += 1
+	_local_freezes += 1
+	Engine.time_scale = 0.08
+	await get_tree().create_timer(duration, true, false, true).timeout
+	_local_freezes -= 1
+	_freezes -= 1
+	if _freezes == 0:
+		Engine.time_scale = 1.0
+
+
+func _exit_tree() -> void:
+	_freezes -= _local_freezes
+	_local_freezes = 0
+	if _freezes == 0:
+		Engine.time_scale = 1.0
+
+
+func reset() -> void:
+	_interrupt(0.0)
+	hp = max_hp
+	stamina = max_stamina
+	cooldown = 0.0
+	impulse = Vector3.ZERO
+	hurtbox.is_invincible = false
+	_block_held = false
+
+
+# Called by the body before move_and_slide, once per physics tick.
+func tick(delta: float, moving: bool) -> void:
+	motion = Vector3.ZERO
+	if hp <= 0.0:
+		return
+	cooldown = move_toward(cooldown, 0.0, delta)
+	stun = move_toward(stun, 0.0, delta)
+	elapsed += delta
+	hold_block(_block_held)
+	if hurtbox.is_blocking:
+		stamina = maxf(0.0, stamina - block_drain * delta)
+		if stamina <= 0.0:
+			_interrupt(0.7)
+	else:
+		stamina = minf(max_stamina, stamina + stamina_regen * delta)
+	if action == Action.DODGE:
+		motion = _direction * 11.0
+		if elapsed + 0.000001 >= dodge_duration:
+			hurtbox.is_invincible = false
+			action = Action.IDLE
+	elif action in [Action.LIGHT, Action.HEAVY]:
+		_swing()
+	motion += impulse
+	impulse = impulse.move_toward(Vector3.ZERO, 26.0 * delta)
+	if moving or _block_held:
+		_idle_time = 0.0
+		_idle_sent = false
+	elif not _idle_sent:
+		_idle_time += delta
+		if _idle_time + 0.000001 >= 1.0:
+			_idle_sent = true
+			combat_action_performed.emit(Action.IDLE)
+
+
+func _swing() -> void:
+	var heavy := action == Action.HEAVY
+	var windup := heavy_windup if heavy else light_windup
+	var duration := heavy_duration if heavy else light_duration
+	if elapsed >= windup and not _opened:
+		_opened = true
+		hitbox.open(heavy, heavy_damage if heavy else light_damage, heavy_force if heavy else light_force)
+	if elapsed >= windup + 0.12:
+		hitbox.close()
+	elif not heavy:
+		motion = _direction * 1.7
+	if elapsed + 0.000001 >= duration:
+		if _queued:
+			combo_step += 1
+			_begin(Action.LIGHT, _direction)
+		else:
+			combo_step = 0
+			action = Action.IDLE
