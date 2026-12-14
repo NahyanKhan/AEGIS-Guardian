@@ -3,6 +3,7 @@ extends Node
 signal mission_started(mission_id: int, mission_info: Dictionary)
 signal wave_started(wave_index: int, total_waves: int, enemy_count: int)
 signal wave_cleared
+signal radio_callout(text: String)
 signal objective_updated(objective_text: String, progress_pct: float)
 signal mission_completed(mission_id: int, stats: Dictionary)
 signal mission_failed(mission_id: int, reason: String)
@@ -24,9 +25,16 @@ var _remaining := 0.0
 var _delay := 0.0
 var _text := ""
 var _factory_wave := false
+var _narrator := HTTPRequest.new()
+var _narrator_url := ""
 
 
 func _ready() -> void:
+	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://contract/config.json"))
+	_narrator_url = "http://127.0.0.1:%d/narrate" % config.narrator_port
+	_narrator.timeout = config.narrate_timeout_ms / 1000.0
+	_narrator.request_completed.connect(_on_radio_reply)
+	add_child(_narrator)
 	var events := get_node_or_null("/root/GameEvents")
 	if events and events.has_signal("enemy_defeated"):
 		events.connect("enemy_defeated", _on_enemy_defeated)
@@ -38,19 +46,30 @@ func _forward(event: String, args: Array) -> void:
 		events.callv("emit_signal", [event] + args)
 
 
+func _on_radio_reply(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		return
+	var response := JSON.new()
+	if response.parse(body.get_string_from_utf8()) == OK and response.data is Dictionary:
+		var text: String = response.data.get("text", "")
+		if not text.is_empty():
+			radio_callout.emit(text)
+
+
 func _radio(event: String) -> void:
-	var link := get_node_or_null("/root/AILink")
-	if not link or not link.has_method("send"):
+	if _narrator.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
 		return
 	var player := get_node_or_null("/root/PlayerState")
 	var hp_pct := 100.0
 	if player and "hp" in player and "max_hp" in player and player.max_hp > 0:
 		hp_pct = clampf(100.0 * player.hp / player.max_hp, 0.0, 100.0)
-	link.call("send", {
-		"type": "narrate", "event_type": event, "mission_id": _mission.id,
+	# Person A's AILink socket is prediction-only. Narration has its own HTTP endpoint.
+	var payload := {
+		"event_type": event, "mission_id": _mission.id,
 		"player_hp_pct": hp_pct, "active_enemies": _enemies.size(),
 		"predicted_threat": _mission.objective_type, "context": _text,
-	})
+	}
+	_narrator.request(_narrator_url, ["Content-Type: application/json"], HTTPClient.METHOD_POST, JSON.stringify(payload))
 
 
 func start(mission_id: int) -> void:
@@ -68,7 +87,7 @@ func start_mission(mission_id: int, spawn_points: Array[Node3D], objective_node:
 	if has_node("/root/PlayerState") and get_node("/root/PlayerState").has_method("reset_for_mission"):
 		get_node("/root/PlayerState").call("reset_for_mission", true)
 	if has_node("/root/AILink") and get_node("/root/AILink").has_method("reset_session"):
-		get_node("/root/AILink").call("reset_session", mission_id)
+		get_node("/root/AILink").call("reset_session", str(mission_id))
 	_mission = DATA.MISSIONS[mission_id]
 	_points.assign(spawn_points)
 	if objective_node and objective_node.name == &"RelayCore" and objective_node.get_parent():
@@ -109,12 +128,13 @@ func _process(delta: float) -> void:
 	elif state == State.ACTIVE:
 		if _factory_wave and has_node("/root/EnemyFactory"):
 			var factory := get_node("/root/EnemyFactory")
-			if factory.has_method("get_active_enemies") and factory.call("get_active_enemies").is_empty():
-				# Rebooted units may have switched sides. Leave their lifetime to the factory.
-				_defeated += _enemies.size()
-				_enemies.clear()
-				_finish_wave()
-				return
+			if factory.has_method("get_active_enemies"):
+				var active: Array = factory.call("get_active_enemies")
+				for key in _enemies.keys():
+					if not is_instance_valid(_enemies[key]) or not active.has(_enemies[key]):
+						_record_defeat(key)
+				if state != State.ACTIVE:
+					return
 		var previous := ceili(_remaining)
 		_remaining = maxf(0.0, _remaining - delta)
 		if ceili(_remaining) != previous:
@@ -141,6 +161,10 @@ func _begin_wave() -> void:
 	_wave += 1
 	var factory := get_node_or_null("/root/EnemyFactory")
 	_factory_wave = factory != null and factory.has_method("spawn")
+	var arena := _points[0].get_parent() as Node3D if not _points.is_empty() else null
+	var parent: Node = arena if arena else get_tree().current_scene
+	if not parent:
+		parent = self
 	for group in groups:
 		for i in group.count:
 			if _enemies.size() >= 8:
@@ -152,11 +176,14 @@ func _begin_wave() -> void:
 				target_index = 0 if group.spawn_zone.ends_with("W") else 1
 				if _hp[target_index] <= 0:
 					target_index = 1 - target_index
-			var params := {"enemy_id": _serial, "mission_id": _mission.id,
+			var params := {"mission_id": _mission.id,
 				"objective": _targets[target_index], "spawn_zone": group.spawn_zone}
 			var enemy: Node3D
 			if factory and factory.has_method("spawn"):
-				enemy = factory.call("spawn", group.archetype, pos, params)
+				var local_pos := arena.to_local(pos) if arena else pos
+				enemy = factory.call("spawn", group.archetype, local_pos, params)
+				if enemy and not enemy.get_parent():
+					parent.add_child(enemy)
 			if not enemy and (get_tree().get_first_node_in_group("player") or get_tree().root.find_child("Player", true, false)):
 				_fail("Enemy spawn unavailable")
 				return
@@ -165,18 +192,20 @@ func _begin_wave() -> void:
 				enemy = Marker3D.new()
 				add_child(enemy)
 				enemy.global_position = pos
-			enemy.set_meta("mission_enemy_id", _serial)
-			_enemies[str(_serial)] = enemy
+			var eid := int(enemy.get_meta("eid", _serial))
+			enemy.set_meta("mission_enemy_id", eid)
+			_enemies[str(eid)] = enemy
 	state = State.ACTIVE
-	wave_started.emit(_wave, _mission.waves.size(), _enemies.size())
 	_refresh_objective()
 	_forward("timer_updated", [_remaining])
 	if _wave > 1:
 		_radio("wave_start")
+	wave_started.emit(_wave, _mission.waves.size(), _enemies.size())
 
 
-func _on_enemy_defeated(enemy_id: int, _type: String) -> void:
-	notify_enemy_defeated(str(enemy_id))
+func _on_enemy_defeated(enemy_id: Variant, _type: String) -> void:
+	# The combat controller owns its two-second reboot animation and cleanup.
+	_record_defeat(str(enemy_id))
 
 
 func notify_enemy_defeated(enemy_id: String = "") -> void:
@@ -192,7 +221,15 @@ func notify_enemy_defeated(enemy_id: String = "") -> void:
 				break
 	if not _enemies.has(enemy_id):
 		return
-	_remove_enemy(enemy_id)
+	var body = _enemies[enemy_id]
+	if is_instance_valid(body):
+		body.queue_free()
+	_record_defeat(enemy_id)
+
+
+func _record_defeat(enemy_id: String) -> void:
+	if state != State.ACTIVE or not _enemies.erase(enemy_id):
+		return
 	_defeated += 1
 	if not _enemies.is_empty():
 		_refresh_objective()
@@ -251,7 +288,7 @@ func _refresh_objective() -> void:
 func _update_text(text: String) -> void:
 	_text = text
 	objective_updated.emit(text, 100.0 * _defeated / _total)
-	_forward("objective_updated", [text])
+	_forward("objective_updated", [text, 100.0 * _defeated / _total])
 
 
 func _fail(reason: String) -> void:
@@ -276,6 +313,7 @@ func _clear_enemies() -> void:
 
 
 func abort_mission() -> void:
+	_narrator.cancel_request()
 	state = State.IDLE
 	_factory_wave = false
 	if has_node("/root/EnemyFactory") and get_node("/root/EnemyFactory").has_method("clear_all_spawned"):

@@ -36,7 +36,12 @@ func _ready() -> void:
 		_points.append(marker)
 		_ring(self, marker.position - Vector3.UP * 0.96, 2.4, 0.11, _gold)
 	_manager = get_node_or_null("/root/MissionManager")
-	if not get_node_or_null("Player") and not get_tree().get_first_node_in_group("player") and not get_tree().root.find_child("Player", true, false):
+	var player := get_node_or_null("Player")
+	if player:
+		var camera := player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D") as Camera3D
+		if camera:
+			camera.make_current()
+	elif not get_tree().get_first_node_in_group("player"):
 		_setup_overview()
 
 

@@ -4,13 +4,15 @@ const MENU = preload("res://game/menus/MainMenu.tscn")
 const PAUSE = preload("res://game/menus/PauseMenu.tscn")
 const RESULT = preload("res://game/menus/MissionResult.tscn")
 const ARENA = preload("res://game/world/NeonCityArena.tscn")
-const PLAYER_PATH := "res://game/player/Player.tscn"
+const PLAYER_PATH := "res://Player.tscn"
+const HUD_PATH := "res://game/ui/CombatHUD.tscn"
+const ALLY_PATH := "res://game/allies/AllyLegacy.tscn"
 
 var _arena: Node3D
 var _layer := CanvasLayer.new()
 var _screen: Control
 var _mission_id := 0
-var _mouse_mode := Input.MOUSE_MODE_VISIBLE
+var _player: Node3D
 
 
 func _ready() -> void:
@@ -42,6 +44,7 @@ func _leave_arena() -> void:
 	_clear_screen()
 	if _arena:
 		MissionManager.abort_mission()
+		_player = null
 		remove_child(_arena)
 		_arena.queue_free()
 		_arena = null
@@ -60,16 +63,30 @@ func _start(id: int) -> void:
 	_arena.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_arena.set_meta("managed", true)
 	if ResourceLoader.exists(PLAYER_PATH):
-		var player := (load(PLAYER_PATH) as PackedScene).instantiate() as Node3D
-		player.name = "Player"
-		player.transform = _arena.get_node("PlayerSpawn").transform
-		_arena.add_child(player)
+		_player = (load(PLAYER_PATH) as PackedScene).instantiate() as Node3D
+		_player.transform = _arena.get_node("PlayerSpawn").transform
+		_arena.add_child(_player)
 	add_child(_arena)
+	if _player and ResourceLoader.exists(HUD_PATH):
+		var hud := (load(HUD_PATH) as PackedScene).instantiate()
+		_arena.add_child(hud)
+		hud.call("bind_player", _player)
+		if hud.has_method("show_toast"):
+			MissionManager.radio_callout.connect(hud.show_toast)
 	var points: Array[Node3D] = []
 	for child in _arena.get_children():
 		if child is Marker3D and child.name.begins_with("Spawn_"):
 			points.append(child)
 	MissionManager.start_mission(id, points, _arena.get_node("RelayCore"))
+	# Mission reset clears factory-owned units, so issue the ally only afterwards.
+	if _player and ResourceLoader.exists(ALLY_PATH):
+		var spawn: Node3D = _arena.get_node("AllySpawn")
+		var ally := EnemyFactory.spawn("ally_legacy", _arena.to_local(spawn.global_position))
+		if ally:
+			ally.call("set_follow_target", _player)
+			_arena.add_child(ally)
+	if _player:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _input(event: InputEvent) -> void:
@@ -77,7 +94,6 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	if not _screen:
-		_mouse_mode = Input.mouse_mode
 		get_tree().paused = true
 		var pause := _show(PAUSE)
 		pause.connect("resume", _resume)
@@ -88,7 +104,7 @@ func _input(event: InputEvent) -> void:
 func _resume() -> void:
 	_clear_screen()
 	get_tree().paused = false
-	Input.mouse_mode = _mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if _player else Input.MOUSE_MODE_VISIBLE
 
 
 func _retry() -> void:
