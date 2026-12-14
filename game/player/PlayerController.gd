@@ -1,5 +1,11 @@
 extends CharacterBody3D
 
+const Powers := preload("res://game/autoload/PowerMode.gd")
+var powers: Powers
+var arena_controls := false
+var _unlocks: Array[String] = []
+var _poll_progress := 0.0
+
 const Animator := preload("res://game/characters/CharacterAnimator.gd")
 const Armor := preload("res://game/characters/ArmorAttachments.gd")
 const CYAN := Color("00c7fd")
@@ -82,6 +88,17 @@ func _ready() -> void:
 		if has_node("/root/GameEvents"):
 			get_node("/root/GameEvents").player_hp_changed.connect(_sync_hp)
 	stats.bind_events()
+	powers = get_node_or_null("/root/PowerMode") as Powers
+	if not powers:
+		powers = Powers.new()
+		powers.name = "PowerMode"
+		add_child(powers)
+	powers.stats = stats
+	combat.powers = powers
+	powers.mode_changed.connect(_sync_modes)
+	powers.overdrive_started.connect(_sync_modes)
+	powers.overdrive_ended.connect(_sync_modes)
+	refresh_unlocks()
 	_kit = UpgradeKit.new($VisualRoot/Armor)
 	stats.progression_restored.connect(_sync_upgrades)
 	stats.upgrade_purchased.connect(_upgraded)
@@ -115,6 +132,51 @@ func _ready() -> void:
 		_reboot()
 
 
+func refresh_unlocks() -> void:
+	var unlocked := powers.available()
+	var previous := _unlocks
+	_unlocks = unlocked
+	if powers.current != "none" and powers.current not in unlocked:
+		powers.set_mode("none")
+	_sync_modes()
+	var bus := get_node_or_null("/root/GameEvents")
+	if bus and bus.has_signal("stamp_lit"):
+		for component in unlocked:
+			if component not in previous:
+				bus.emit_signal("stamp_lit", component)
+
+
+func _sync_modes(_value: Variant = null) -> void:
+	$VisualRoot/Armor.sync_back_stamps(_unlocks, powers.current, powers.overdrive_active)
+
+
+func toggle_mode(mode: String) -> void:
+	refresh_unlocks()
+	powers.set_mode("none" if powers.current == mode else mode)
+
+
+func _power_input(event: InputEvent) -> bool:
+	if not event.is_pressed():
+		return false
+	if arena_controls and event is InputEventKey and event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
+		return false
+	for i in 4:
+		var mode: String = Powers.MODES[i + 1] if i < 3 else "overdrive"
+		var action := "power_overdrive" if i == 3 else "power_mode_" + mode
+		var fallback: int = [KEY_1, KEY_2, KEY_3, KEY_V][i]
+		if InputMap.has_action(action):
+			if not event.is_action_pressed(action):
+				continue
+		elif arena_controls or not event is InputEventKey or event.keycode != fallback:
+			continue
+		if i == 3:
+			powers.trigger_overdrive()
+		else:
+			toggle_mode(mode)
+		return true
+	return false
+
+
 func _warm_fx() -> void:
 	if is_inside_tree():
 		FX.get_for_scene(get_tree())
@@ -138,6 +200,7 @@ func _upgraded(_id: String, _level: int) -> void:
 func _sync_upgrades() -> void:
 	combat.apply_upgrades(stats)
 	_kit.sync(stats)
+	$VisualRoot/Armor.set_reactor_installed(stats.get_upgrade_level("capacitor") > 0)
 
 
 func _reboot() -> void:
@@ -174,7 +237,7 @@ func toggle_lock() -> void:
 	if _valid_target(locked_target, 22.0):
 		_set_target(null)
 		return
-	var best: Enemy
+	var best: Enemy = null
 	var closest := INF
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if not node is Enemy or not _valid_target(node, 18.0):
@@ -238,7 +301,8 @@ func _release_surge(radius: float) -> void:
 	var fx := FX.get_for_scene(get_tree())
 	if fx:
 		fx.play_wave(global_position + Vector3.UP * 0.09, CYAN, radius, 0.33)
-		fx.play_wave(global_position + Vector3.UP * 0.15, CYAN, radius, 0.38)
+		var tint := Powers.Config.COLORS.gpu if radius >= Powers.Config.GPU_RADIUS else CYAN
+		fx.play_wave(global_position + Vector3.UP * 0.15, tint, radius, 0.38)
 		fx.play_wave(global_position + Vector3.UP * 0.65, CYAN, radius, 0.48)
 
 
@@ -295,6 +359,8 @@ func _special_input(event: InputEvent) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo() or movement_locked or combat.hp <= 0.0 or combat.reboot_left > 0:
+		return
+	if _power_input(event):
 		return
 	if event.is_pressed() and _matches(event, &"lock_on", JOY_BUTTON_RIGHT_STICK, KEY_F, MOUSE_BUTTON_MIDDLE):
 		toggle_lock()
@@ -371,6 +437,12 @@ func _physics_process(delta: float) -> void:
 		var steering := _world_direction(axes, _dodge_forward)
 		combat.steer_dodge(steering)
 		visual.look_at(visual.global_position + steering)
+	_poll_progress -= delta
+	if _poll_progress <= 0.0:
+		_poll_progress = 0.25
+		if powers.available() != _unlocks:
+			refresh_unlocks()
+	powers.tick_combat(delta, get_tree().has_group("enemies") or combat.action != Combat.Action.IDLE)
 	combat.tick(delta, not axes.is_zero_approx())
 	if combat.hp <= 0.0 or combat.hurtbox.is_blocking or not get_tree().has_group("enemies"):
 		_combat_quiet = 0.0

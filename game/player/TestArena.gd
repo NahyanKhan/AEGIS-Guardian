@@ -32,6 +32,11 @@ var _last_hit := "—"
 @onready var readout: Label = $Debug/Readout
 
 var player: Controller
+var _saved_unlocks: Array[String] = []
+var _saved_mode := "none"
+const PRIME_SECONDS := 4.0
+var _prime_left := 0.0
+@onready var _power_hint: Label = $CombatHUD/Layout/Hint
 var input_mode := "Keyboard/Mouse"
 
 
@@ -46,7 +51,12 @@ func _ready() -> void:
 		add_child(bus)
 		bus.add_to_group("arena_event_bus")
 	player = PLAYER.instantiate() as Controller
+	player.arena_controls = true
 	add_child(player)
+	_saved_unlocks = player.powers.debug_unlocked_modes.duplicate()
+	_saved_mode = player.powers.current
+	player.powers.allow_overdrive_in_test = true
+	player.tree_exiting.connect(_leave_power_test)
 	player.global_transform = $Markers/spawn_player.global_transform
 	if not _reload_save.is_empty():
 		player.stats.from_dict(_reload_save)
@@ -54,6 +64,7 @@ func _ready() -> void:
 		player.stats.reset_for_mission()
 	$UpgradeOverlay.reload_requested.connect(_reload_arena, CONNECT_DEFERRED)
 	$CombatHUD.bind_player(player)
+	_power_hint.offset_left = -470.0
 	get_viewport().size_changed.connect(_resize_debug)
 	_resize_debug()
 	animator = player.character_animator
@@ -238,6 +249,63 @@ func _reload_arena() -> void:
 		push_error(error_string(result))
 
 
+func _leave_power_test() -> void:
+	var powers := player.powers
+	if is_instance_valid(powers) and powers.get_parent() != player:
+		powers.allow_overdrive_in_test = false
+		powers.debug_unlocked_modes = _saved_unlocks
+		powers.reset_fight_state()
+		powers.set_mode(_saved_mode)
+
+
+func _prime_overdrive() -> void:
+	player.powers.reset_fight_state()
+	player.stats.set_hp(player.stats.max_hp * 0.2)
+	player.combat.hp = player.stats.hp
+	player.stats.add_energy(player.stats.max_energy)
+	_prime_left = PRIME_SECONDS
+	# Give the tester time to press V even in the middle of a wave.
+	player.combat.protection = maxf(player.combat.protection, PRIME_SECONDS)
+	player.combat.hurtbox.is_invincible = true
+	$CombatHUD.show_toast("OVERDRIVE READY   [V]")
+
+
+func _try_overdrive() -> void:
+	var powers := player.powers
+	if powers.overdrive_active:
+		$CombatHUD.show_toast("Overdrive already active")
+		return
+	if _prime_left > 0.0:
+		# Only the arena shortcut restores eligibility after NPU drain or LEGACY healing.
+		_prime_left = 0.0
+		player.stats.add_energy(player.stats.max_energy)
+		if player.stats.hp >= player.stats.max_hp * Controller.Powers.Config.CRITICAL_HP:
+			player.stats.set_hp(player.stats.max_hp * 0.2)
+			player.combat.hp = player.stats.hp
+	if powers.trigger_overdrive():
+		$CombatHUD.show_toast("NPU OVERDRIVE   •   CPU + GPU + NPU")
+	elif powers.overdrive_used_this_fight:
+		$CombatHUD.show_toast("Overdrive used   [F3 / Y] Reset")
+	else:
+		$CombatHUD.show_toast("Need HP below 25% and full energy   [F3 / Y] Prime")
+
+
+func _power_test(key: Key) -> void:
+	var powers := player.powers
+	match key:
+		KEY_F2:
+			if powers.debug_unlocked_modes.is_empty():
+				powers.debug_unlocked_modes.assign(["cpu", "gpu", "npu"])
+			else:
+				powers.debug_unlocked_modes.clear()
+			player.refresh_unlocks()
+		KEY_F3, KEY_Y: _prime_overdrive()
+		KEY_V: _try_overdrive()
+		KEY_Z: player.toggle_mode("cpu")
+		KEY_X: player.toggle_mode("gpu")
+		KEY_C: player.toggle_mode("npu")
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
@@ -247,6 +315,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_Z, KEY_X, KEY_C, KEY_V, KEY_F2, KEY_F3, KEY_Y:
+				_power_test(event.keycode)
+				get_viewport().set_input_as_handled()
 			KEY_P:
 				player.combat.hold_block(false)
 				$UpgradeOverlay.open(player.stats)
@@ -295,6 +366,15 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_prime_left = maxf(0.0, _prime_left - delta)
+	if player.combat.hp <= 0.0:
+		_prime_left = 0.0
+	if player.powers.overdrive_active:
+		_power_hint.text = "NPU OVERDRIVE   %.1f s" % player.powers._remaining
+	elif _prime_left > 0.0:
+		_power_hint.text = "[V] Activate Overdrive   %.1f s" % _prime_left
+	else:
+		_power_hint.text = "[F3/Y] Prime   [V] Overdrive   [G] +50   [Tab] Debug"
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
 		return
@@ -325,6 +405,15 @@ func _process(delta: float) -> void:
 	readout.text += "\n0 Saboteur mode   %s" % ("DUEL" if _duel_mode else "OBJECTIVE")
 	var panel: Label = $Debug/Encounter
 	panel.text = "B Titan   |   N Orchard   |   M Overmind   |   L LEGACY"
+	var powers := player.powers
+	var drive := "USED" if powers.overdrive_used_this_fight else "OFF"
+	if powers.overdrive_active:
+		drive = "%.1fs" % powers._remaining
+	elif powers.can_trigger_overdrive(c.hp, c.max_hp, player.stats.energy, player.stats.max_energy):
+		drive = "READY"
+	panel.text += "\nPower %s   Overdrive %s   Unlocked %s" % [
+		powers.current.to_upper(), drive, ", ".join(powers.available()).to_upper()]
+	panel.text += "\nZ CPU | X GPU | C NPU | V Overdrive\nF2 Toggle unlocks | F3/Y Prime Overdrive"
 	var link := player.ai_link
 	var mode := "LIVE (%.1f ms)" % link.last_rtt_ms if link.is_service_online else "FALLBACK (Local)"
 	var probs := link.last_predicted_probs

@@ -1,6 +1,11 @@
 class_name CombatComponent
 extends Node
 
+const Powers := preload("res://game/autoload/PowerMode.gd")
+var powers: Powers
+var _swing_damage := 0.0
+var _burst_radius := 0.0
+
 const Hit := preload("res://game/combat/HitData.gd")
 const Strike := preload("res://game/combat/Hitbox.gd")
 const Receiver := preload("res://game/combat/Hurtbox.gd")
@@ -48,7 +53,9 @@ var _base: Array[float] = []
 @export var block_absorption := 0.7
 @export var light_force := 2.5
 @export var heavy_force := 12.0
-@export var special_cost := 50.0
+@export var special_cost := 50.0:
+	get:
+		return powers.special_cost(special_cost) if powers else special_cost
 @export var special_cooldown := 3.0
 @export var special_damage := 40.0
 @export var special_radius := 4.5
@@ -161,6 +168,7 @@ func _outgoing(hit: Hit, source: Strike) -> void:
 func special(stats: Stats) -> bool:
 	if not surge or locked() or special_remaining > 0.0 or stats.energy < special_cost:
 		return false
+	_burst_radius = powers.get_special_radius_override(special_radius) if powers else special_radius
 	stats.add_energy(-special_cost)
 	special_remaining = special_cooldown
 	_block(false)
@@ -178,10 +186,10 @@ func report_special() -> void:
 func _surge_tick() -> void:
 	if not _opened and elapsed >= CHARGE:
 		_opened = true
-		surge.volume.radius = special_radius
+		surge.volume.radius = _burst_radius
 		surge.open(true, special_damage, special_force)
 		Events.cue(get_tree(), "special_surge", hurtbox.global_position)
-		surge_released.emit(special_radius)
+		surge_released.emit(_burst_radius)
 		_hit_stop(0.075)
 	if elapsed >= CHARGE + 0.1 and surge._active:
 		surge.close()
@@ -191,12 +199,15 @@ func _surge_tick() -> void:
 
 
 func attack(heavy: bool, direction: Vector3) -> void:
-	if not heavy and action == Action.LIGHT and combo_step < 3 and elapsed >= light_duration * 0.6:
+	if not heavy and action == Action.LIGHT and combo_step < (powers.get_max_light_combo() if powers else 3) and elapsed >= light_duration * 0.6:
 		_queued = true
 		return
 	if locked() or hurtbox.is_blocking:
 		return
 	combo_step = 0 if heavy else 1
+	_swing_damage = heavy_damage if heavy else light_damage
+	if heavy and powers and powers.empower_strike():
+		_swing_damage *= powers.get_heavy_damage_multiplier()
 	_begin(Action.HEAVY if heavy else Action.LIGHT, direction)
 
 
@@ -380,12 +391,19 @@ func _swing() -> void:
 		if fx:
 			fx.play_swing_arc(origin, _direction, combo_step, heavy)
 		Events.cue(get_tree(), "swing_heavy" if heavy else "swing_light", origin, 1.0 if heavy else 0.65)
-		hitbox.open(heavy, heavy_damage if heavy else light_damage, heavy_force if heavy else light_force)
+		var force := heavy_force if heavy else light_force
+		hitbox.open(heavy, _swing_damage, heavy_force if combo_step == 4 else force)
 	if elapsed >= windup + 0.12:
 		hitbox.close()
 	elif not heavy:
 		motion = _direction * 1.7
 	if elapsed + 0.000001 >= duration:
+		# Reserve the fourth strike only at the chain boundary. If CPU was
+		# switched off or depleted, finish the ordinary three-hit combo.
+		if _queued and combo_step == 3:
+			_queued = powers != null and powers.empower_strike()
+			if _queued:
+				_swing_damage = light_damage * Powers.Config.FINISHER_MULT
 		if _queued:
 			combo_step += 1
 			_begin(Action.LIGHT, _direction)
