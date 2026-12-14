@@ -1,5 +1,13 @@
 extends CanvasLayer
 
+signal typed_prompt_submitted(question: String, answer: String)
+
+@onready var _answer: LineEdit = $Prompt/Center/Card/Form/Answer
+var _question := ""
+var _previous_mouse := Input.MOUSE_MODE_VISIBLE
+var _meters := {}
+var _meter_serial := 0
+
 const Controller := preload("res://game/player/PlayerController.gd")
 const Boss := preload("res://game/enemies/BossBase.gd")
 const Legacy := preload("res://game/allies/AllyLegacy.gd")
@@ -39,7 +47,7 @@ var ally_state: Label
 var network: Panel
 var connection: Label
 var prediction: Label
-var toast: Panel
+var _callout: Panel
 var banner: Label
 var fade: Tween
 const POOL_SIZE := 16
@@ -109,6 +117,16 @@ func _bar(parent: Control, rect: Rect2, tint: Color, clear := false) -> Progress
 
 
 func _ready() -> void:
+	var card := _style(INK, 12)
+	card.set_content_margin_all(28)
+	card.border_width_top = 4
+	card.border_color = CYAN
+	$Prompt/Center/Card.add_theme_stylebox_override("panel", card)
+	var submit: Button = $Prompt/Center/Card/Form/Submit
+	submit.add_theme_stylebox_override("normal", _style(Color("086184"), 6))
+	submit.add_theme_stylebox_override("hover", _style(Color("087da6"), 6))
+	submit.pressed.connect(_submit_prompt)
+	_answer.text_submitted.connect(func(_text: String): _submit_prompt())
 	var recovery := Panel.new()
 	recovery.name = "Recovery"
 	$Offline.add_child(recovery)
@@ -160,9 +178,9 @@ func _ready() -> void:
 	connection = _label(network, "", Rect2(18,9,120,26), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	connection.add_theme_stylebox_override("normal", _style(Color("153448"), 12))
 	prediction = _label(network, "", Rect2(20,41,300,26), 15, TEXT)
-	toast = _panel("Callout", Vector2(0.5,1), Rect2(-219,-135,438,50), CYAN)
-	banner = _label(toast, "", Rect2(0,0,438,50), 18, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	toast.hide()
+	_callout = _panel("Callout", Vector2(0.5,1), Rect2(-219,-135,438,50), CYAN)
+	banner = _label(_callout, "", Rect2(0,0,438,50), 18, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_callout.hide()
 	_process(0.0)
 
 
@@ -171,21 +189,93 @@ func _resize() -> void:
 	var factor := maxf(0.01, minf(viewport.x / 1600.0, viewport.y / 900.0))
 	layout.scale = Vector2.ONE * factor
 	layout.size = viewport / factor
+	$Prompt/Center.size = layout.size
+	$Prompt/Center.scale = layout.scale
 	$Offline/Recovery.scale = layout.scale
 	$Offline/Recovery.position = (viewport - $Offline/Recovery.size * factor) * 0.5
 	for label in numbers:
 		label.scale = layout.scale
 
 
+func show_meter(meter_name: String, value: float, max_value: float) -> void:
+	var row := _meters.get(meter_name) as Panel
+	if not row:
+		row = Panel.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.custom_minimum_size = Vector2(330, 66)
+		var skin := _style(INK, 7)
+		skin.border_width_left = 4
+		skin.border_color = CYAN
+		row.add_theme_stylebox_override("panel", skin)
+		$Layout/Meters.add_child(row)
+		_meters[meter_name] = row
+		_meter_serial += 1
+		var badge := _label(row, "%02d" % _meter_serial, Rect2(15,10,34,25), 14, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+		badge.add_theme_stylebox_override("normal", _style(Color("12384d"), 5))
+		var caption := _label(row, meter_name, Rect2(59,10,144,25), 16, TEXT)
+		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.clip_text = true
+		_label(row, "", Rect2(202,10,112,25), 15, TEXT, HORIZONTAL_ALIGNMENT_RIGHT).name = "Value"
+		_bar(row, Rect2(16,44,298,9), CYAN).name = "Gauge"
+	var limit := maxf(0.0, max_value) if is_finite(max_value) else 0.0
+	var amount := clampf(value, 0.0, limit) if is_finite(value) else 0.0
+	var gauge: ProgressBar = row.get_node("Gauge")
+	gauge.max_value = limit
+	gauge.value = amount
+	row.get_node("Value").text = "%s / %s" % [String.num(amount, 2).trim_suffix(".0"), String.num(limit, 2).trim_suffix(".0")]
+
+
+func hide_meter(meter_name: String) -> void:
+	var row := _meters.get(meter_name) as Panel
+	if row:
+		_meters.erase(meter_name)
+		row.hide()
+		row.queue_free()
+
+
+func typed_prompt(question: String) -> void:
+	if not $Prompt.visible:
+		_previous_mouse = Input.mouse_mode
+	_question = question
+	$Prompt/Center/Card/Form/Question.text = question
+	_answer.clear()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	$Prompt.show()
+	_answer.grab_focus()
+
+
+func _submit_prompt() -> void:
+	if not $Prompt.visible:
+		return
+	var question := _question
+	var answer := _answer.text.strip_edges()
+	cancel_typed_prompt()
+	typed_prompt_submitted.emit(question, answer)
+
+
+func cancel_typed_prompt() -> void:
+	if not $Prompt.visible:
+		return
+	$Prompt.hide()
+	_answer.release_focus()
+	_answer.clear()
+	_question = ""
+	Input.mouse_mode = _previous_mouse
+
+
 func show_toast(text: String) -> void:
+	toast(text, 1.6)
+
+
+func toast(text: String, seconds: float = 3.0) -> void:
 	if fade and fade.is_valid():
 		fade.kill()
 	banner.text = text
-	toast.show()
-	toast.modulate.a = 1.0
+	_callout.show()
+	_callout.modulate.a = 1.0
 	fade = create_tween()
-	fade.tween_property(toast, "modulate:a", 0.0, 0.4).set_delay(1.6)
-	fade.tween_callback(toast.hide)
+	fade.tween_property(_callout, "modulate:a", 0.0, 0.4).set_delay(maxf(0.0, seconds))
+	fade.tween_callback(_callout.hide)
 
 
 func bind_player(body: Controller) -> void:
@@ -200,6 +290,7 @@ func bind_player(body: Controller) -> void:
 
 
 func _exit_tree() -> void:
+	cancel_typed_prompt()
 	bind_player(null)
 	_bind_encounter(null, null)
 	if fade and fade.is_valid():
