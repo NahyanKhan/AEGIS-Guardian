@@ -25,3 +25,43 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.006, 0.028, 0.066, 0.78)
 mouse_filter = 2
+
+[node name="Meters" type="VBoxContainer" parent="Layout"]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -362.0
+offset_top = 122.0
+offset_right = -32.0
+mouse_filter = 2
+theme_override_constants/separation = 9
+
+[node name="Prompt" type="ColorRect" parent="."]
+visible = false
+process_mode = 3
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.008, 0.025, 0.06, 0.8)
+
+[node name="Center" type="CenterContainer" parent="Prompt"]
+mouse_filter = 2
+
+[node name="Card" type="PanelContainer" parent="Prompt/Center"]
+custom_minimum_size = Vector2(584, 0)
+
+[node name="Form" type="VBoxContainer" parent="Prompt/Center/Card"]
+theme_override_constants/separation = 18
+
+[node name="Question" type="Label" parent="Prompt/Center/Card/Form"]
+theme_override_font_sizes/font_size = 22
+autowrap_mode = 3
+
+[node name="Answer" type="LineEdit" parent="Prompt/Center/Card/Form"]
+custom_minimum_size = Vector2(0, 48)
+theme_override_font_sizes/font_size = 18
+placeholder_text = "Type your answer…"
+clear_button_enabled = true
+
+[node name="Submit" type="Button" parent="Prompt/Center/Card/Form"]
+custom_minimum_size = Vector2(0, 44)
+theme_override_font_sizes/font_size = 17
+text = "Submit"
