@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/npu/EnemyCloudLeech.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "cloud_leech"
+display_name = "CLOUD LEECH"
+role = "disruptor"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Stan.gltf"
+visual_scale = 0.95
+faction_id = "overmind"
+primary_color = Color(0.06, 0.04, 0.12, 1)
+accent_color = Color(1, 0.1647, 0.42745, 1)
+max_hp = 55.0
+move_speed = 6.4
+attack_damage = 7.0
+heavy_damage = 7.0
+telegraph_time = 0.4
+default_adaptivity = 0.9
+abilities = PackedStringArray("Orb Siphon")
+extra_params = {"reach": 1.8, "carry_speed": 5.0}

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/npu/EnemyEchoDrone.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "echo_drone"
+display_name = "ECHO DRONE"
+role = "grunt"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Leela.gltf"
+visual_scale = 0.85
+faction_id = "overmind"
+primary_color = Color(0.06, 0.04, 0.12, 1)
+accent_color = Color(1, 0.1647, 0.42745, 1)
+max_hp = 45.0
+move_speed = 6
+attack_damage = 10.0
+heavy_damage = 10.0
+telegraph_time = 0.32
+default_adaptivity = 0.9
+abilities = PackedStringArray("Echo Slash","Neural Pulse")
+extra_params = {"reach": 2}

@@ -492,6 +492,72 @@ func _gpu_test(key: Key) -> void:
 			$Wave.add_child(factory.spawn(kind, lineup[kind]))
 
 
+const Vault := preload("res://game/enemies/npu/NpuMarkerHelper.gd")
+var _vault: Node3D
+
+
+class OrbPad extends Marker3D:
+	var core: MeshInstance3D
+	var label: Label3D
+
+	func _ready() -> void:
+		Vault.Parts.ring(self, 1.1, Vault.VIOLET)
+		Vault.Parts.ring(self, 0.76, GPU.CYAN)
+		core = Vault.orb(self, Vector3.UP * 0.78)
+		label = Vault.Parts.caption(self, Vector3.UP * 1.48, "◆ DATA ORB")
+
+	func set_orb_visible(value: bool) -> void:
+		core.visible = value
+		label.text = "◆ DATA ORB" if value else "◇ EMPTY"
+
+
+func _toggle_vault() -> void:
+	if is_instance_valid(_vault):
+		remove_child(_vault)
+		_vault.queue_free()
+		_vault = null
+		return
+	_vault = Node3D.new()
+	_vault.name = "NeuralVault"
+	add_child(_vault)
+	var red := Vault.Parts.material(Vault.RED)
+	var violet := Vault.Parts.material(Vault.VIOLET)
+	for i in 2:
+		var side := i * 2 - 1
+		var pad := OrbPad.new()
+		pad.name = "orb_spawn_%d" % (i + 1)
+		pad.position = Vector3(side * 4, 0, 10)
+		pad.add_to_group("orb_spawn")
+		_vault.add_child(pad)
+		var gate := Marker3D.new()
+		gate.name = "exit_portal_%d" % (i + 1)
+		gate.position = Vector3(side * 4, 0, -12)
+		gate.add_to_group("exit_portal")
+		_vault.add_child(gate)
+		for edge: int in [-1,1]:
+			Vault.Parts.plate(gate, Vector3(edge * 1.13,1.5,0), Vector3(0.18,3,0.24), violet)
+			Vault.Parts.plate(gate, Vector3(edge * 0.99,1.5,0), Vector3(0.07,3,0.15), red)
+		Vault.Parts.plate(gate, Vector3(0,3,0), Vector3(2.44,0.15,0.24), red)
+		Vault.Parts.ring(gate, 1.1, Vault.RED)
+		Vault.Parts.caption(gate, Vector3.UP * 3.4, "» EXIT 0%d" % (i + 1))
+
+
+func _vault_test(key: Key) -> void:
+	if key == KEY_SEMICOLON:
+		_toggle_vault()
+	elif key == KEY_SLASH:
+		_spawn_boss("boss_mirror")
+	else:
+		if not is_instance_valid(_vault):
+			_toggle_vault()
+		if factory.active_count() + 3 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("Need 3 open slots   /   [7] Clear wave")
+			return
+		var lineup := {"echo_drone": Vector3(3,0,3), "pattern_warden": Vector3(0,0,4), "cloud_leech": Vector3(-4,0,-1)}
+		for kind: String in lineup:
+			$Wave.add_child(factory.spawn(kind, lineup[kind]))
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
@@ -506,6 +572,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_PERIOD:
 				_gpu_test(event.keycode)
+				get_viewport().set_input_as_handled()
+			KEY_SEMICOLON, KEY_APOSTROPHE, KEY_SLASH:
+				_vault_test(event.keycode)
 				get_viewport().set_input_as_handled()
 			KEY_P:
 				player.combat.hold_block(false)
@@ -568,7 +637,7 @@ func _process(delta: float) -> void:
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
 		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
-	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper"] and boss.hp > 0:
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror"] and boss.hp > 0:
 		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
@@ -614,6 +683,9 @@ func _process(delta: float) -> void:
 	panel.text += "\nZ CPU | X GPU | C NPU | V Overdrive\nF2 Toggle unlocks | F3 Prime Overdrive"
 	panel.text += "\nF4 Lanes | F7/I Squad | F8 or [,] Boss | Y Route"
 	panel.text += "\nGPU   [ Rig   |   ] Squad   |   . Frame Dropper"
+	panel.text += "\nNPU   ; Vault   |   ' Squad   |   / The Mirror"
+	if is_instance_valid(boss) and boss.enemy_type == "boss_mirror":
+		panel.text += "\nF2 unlock   G energy   C Neural Sense"
 	var link := player.ai_link
 	var mode := "LIVE (%.1f ms)" % link.last_rtt_ms if link.is_service_online else "FALLBACK (Local)"
 	var probs := link.last_predicted_probs

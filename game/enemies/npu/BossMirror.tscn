@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/npu/BossMirror.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/CharacterVisual.tscn" id="3"]
+
+[node name="BossMirror" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "boss_mirror"
+max_hp = 460.0
+speed = 5.3
+size_factor = 1.12
+reach = 2.1
+damage = 14.0
+windup = 0.35
+adaptivity = 0.9
+thresholds = PackedFloat32Array(0.66, 0.33)
+accent = Color(1, 0.1647, 0.42745, 1)
+faction = "overmind"
+model = ExtResource("3")

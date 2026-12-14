@@ -7,6 +7,10 @@ const EnemyDefinition := preload("res://game/enemies/EnemyDef.gd")
 const DEF_DIR := "res://game/enemies/defs/"
 # Explicit dependencies keep the shipped roster in dependency-only exports.
 const BUILTIN_DEFS := [
+	preload("res://game/enemies/defs/echo_drone.tres"),
+	preload("res://game/enemies/defs/pattern_warden.tres"),
+	preload("res://game/enemies/defs/cloud_leech.tres"),
+	preload("res://game/enemies/defs/boss_mirror.tres"),
 	preload("res://game/enemies/defs/pixel_swarm.tres"),
 	preload("res://game/enemies/defs/polygon_brute.tres"),
 	preload("res://game/enemies/defs/shader_wisp.tres"),
@@ -216,6 +220,13 @@ func active_count() -> int:
 	return count
 
 
+# A portal escape or wave clear can free the target between player ticks.
+func _release_lock(body: Enemy) -> void:
+	for actor in body.get_tree().get_nodes_in_group("player"):
+		if actor.has_method("_set_target") and actor.get("locked_target") == body:
+			actor.call("_set_target", null)
+
+
 func spawn(type: String, pos: Vector3, params: Dictionary = {}) -> CharacterBody3D:
 	var def := get_def(type)
 	var preview := type in V3_ENEMY_TYPES and (not def or not def.scene)
@@ -256,6 +267,8 @@ func spawn(type: String, pos: Vector3, params: Dictionary = {}) -> CharacterBody
 	body.eid = eid
 	if body is Boss:
 		body.factory = self
+	if not ally:
+		body.tree_exiting.connect(_release_lock.bind(body))
 	_issued.append(weakref(body))
 	body.name = "%s_%d" % [type, eid]
 	body.position = pos
