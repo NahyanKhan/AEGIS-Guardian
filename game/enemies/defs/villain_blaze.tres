@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/final/VillainBlaze.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "villain_blaze"
+display_name = "BLAZE CORE"
+role = "villain"
+weak_to_mode = "cpu"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Mike.gltf"
+visual_scale = 1.25
+faction_id = "overmind"
+primary_color = Color(0.290196, 0.305882, 0.329412, 1)
+accent_color = Color(1.000000, 0.419608, 0.101961, 1)
+max_hp = 260.0
+move_speed = 6.6
+attack_damage = 9.0
+heavy_damage = 9.0
+telegraph_time = 0.3
+abilities = PackedStringArray("Flurry", "Overheat")
+extra_params = {"reach": 2}

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/final/VillainVenom.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "villain_venom"
+display_name = "VENOM RENDER"
+role = "villain"
+weak_to_mode = "gpu"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/George.gltf"
+visual_scale = 1.38
+faction_id = "overmind"
+primary_color = Color(0.078431, 0.094118, 0.086275, 1)
+accent_color = Color(0.180392, 0.800000, 0.250980, 1)
+max_hp = 280.0
+move_speed = 3.4
+attack_damage = 18.0
+heavy_damage = 18.0
+telegraph_time = 0.95
+abilities = PackedStringArray("Ground Blast")
+extra_params = {"reach": 4.3}

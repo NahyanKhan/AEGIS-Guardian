@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/final/BossCloudCore.gd" id="2"]
+
+[node name="BossCloudCore" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "boss_cloud_core"
+max_hp = 480.0
+speed = 2.65
+size_factor = 1.8
+reach = 18
+damage = 14.0
+windup = 1.05
+faction = "overmind"
+thresholds = PackedFloat32Array(0.65, 0.3)
+accent = Color(0.961, 0.141, 0.431, 1)

@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/final/BossCloudCore.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "boss_cloud_core"
+display_name = "THE CLOUD CORE"
+role = "boss"
+weak_to_mode = "npu"
+scene = ExtResource("2")
+boss_phase_thresholds = PackedFloat32Array(0.65, 0.3)
+visual_scale = 1.8
+faction_id = "overmind"
+primary_color = Color(0.082353, 0.066667, 0.149020, 1)
+accent_color = Color(0.960784, 0.141176, 0.431373, 1)
+max_hp = 480.0
+move_speed = 2.65
+attack_damage = 14.0
+heavy_damage = 14.0
+telegraph_time = 1.05
+abilities = PackedStringArray("Server Pulse", "Remote Tether", "Split Beam", "Core Rush", "Cloud Storm")
+extra_params = {"reach": 18}

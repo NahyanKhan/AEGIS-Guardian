@@ -36,6 +36,9 @@ var _last_hit := "—"
 var player: Controller
 var _saved_unlocks: Array[String] = []
 var _saved_mode := "none"
+var _saved_final := false
+var _showdown: Node3D
+const FinalMarkers := preload("res://game/enemies/final/FinalMarkerHelper.gd")
 const PRIME_SECONDS := 4.0
 var _prime_left := 0.0
 @onready var _power_hint: Label = $CombatHUD/Layout/Hint
@@ -57,6 +60,7 @@ func _ready() -> void:
 	add_child(player)
 	_saved_unlocks = player.powers.debug_unlocked_modes.duplicate()
 	_saved_mode = player.powers.current
+	_saved_final = player.powers.is_final_level_context
 	player.powers.allow_overdrive_in_test = true
 	player.tree_exiting.connect(_leave_power_test)
 	player.global_transform = $Markers/spawn_player.global_transform
@@ -258,6 +262,7 @@ func _leave_power_test() -> void:
 		powers.debug_unlocked_modes = _saved_unlocks
 		powers.reset_fight_state()
 		powers.set_mode(_saved_mode)
+		powers.set_final_level_context(_saved_final)
 
 
 func _prime_overdrive() -> void:
@@ -558,6 +563,54 @@ func _vault_test(key: Key) -> void:
 			$Wave.add_child(factory.spawn(kind, lineup[kind]))
 
 
+func _showdown_test(key: Key) -> void:
+	if key == KEY_MINUS and is_instance_valid(_showdown):
+		remove_child(_showdown)
+		_showdown.queue_free()
+		_showdown = null
+		player.powers.set_final_level_context(_saved_final)
+		return
+	if not is_instance_valid(_showdown):
+		player.powers.set_final_level_context(true)
+		_showdown = Node3D.new()
+		_showdown.name = "Showdown"
+		add_child(_showdown)
+		var points := [Vector3(-16,8,-10), Vector3(16,8,-10), Vector3(0,8,21)]
+		var metal := FinalMarkers.Parts.material(Color("25203d"), false)
+		var neon := FinalMarkers.Parts.material(Color("ed377c"))
+		for i in points.size():
+			var port := Marker3D.new()
+			port.name = "cable_anchor_%d" % (i + 1)
+			port.position = points[i]
+			port.add_to_group("cable_anchor")
+			_showdown.add_child(port)
+			var pylon := StaticBody3D.new()
+			pylon.collision_layer = 1
+			pylon.collision_mask = 0
+			pylon.position.y = -4.0
+			port.add_child(pylon)
+			var collider := CollisionShape3D.new()
+			var column := BoxShape3D.new()
+			column.size = Vector3(0.6, 8.0, 0.6)
+			collider.shape = column
+			pylon.add_child(collider)
+			FinalMarkers.Parts.plate(port, Vector3(0,-4,0), Vector3(0.56,8,0.56), metal)
+			FinalMarkers.Parts.plate(port, Vector3(0,-0.2,0), Vector3(0.72,0.4,0.72), neon)
+			FinalMarkers.Parts.ring(port, 0.7, Color("fb4574"))
+	if key == KEY_BACKSLASH:
+		_spawn_boss("boss_cloud_core")
+	elif key == KEY_EQUAL:
+		if factory.active_count() + 2 > Factory.MAX_ACTIVE_ENEMIES:
+			_notice = "Need two free slots — press 7 to clear"
+			return
+		for kind in ["villain_blaze", "villain_venom"]:
+			var point := Vector3(-4 if kind == "villain_blaze" else 4, 0, 4)
+			var unit := factory.spawn(kind, $Wave.to_local(to_global(point))) as Enemy
+			if unit:
+				unit.debug_tag = _tags
+				$Wave.add_child(unit)
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
@@ -575,6 +628,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_SEMICOLON, KEY_APOSTROPHE, KEY_SLASH:
 				_vault_test(event.keycode)
+				get_viewport().set_input_as_handled()
+			KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH:
+				_showdown_test(event.keycode)
 				get_viewport().set_input_as_handled()
 			KEY_P:
 				player.combat.hold_block(false)
@@ -637,7 +693,7 @@ func _process(delta: float) -> void:
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
 		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
-	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror"] and boss.hp > 0:
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core"] and boss.hp > 0:
 		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
@@ -684,6 +740,7 @@ func _process(delta: float) -> void:
 	panel.text += "\nF4 Lanes | F7/I Squad | F8 or [,] Boss | Y Route"
 	panel.text += "\nGPU   [ Rig   |   ] Squad   |   . Frame Dropper"
 	panel.text += "\nNPU   ; Vault   |   ' Squad   |   / The Mirror"
+	panel.text += "\nFINAL   - Rig   |   = Duo   |   \\ Cloud Core"
 	if is_instance_valid(boss) and boss.enemy_type == "boss_mirror":
 		panel.text += "\nF2 unlock   G energy   C Neural Sense"
 	var link := player.ai_link
