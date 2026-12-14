@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/EnemyVanguard.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Mike.gltf" id="3"]
+
+[node name="EnemyVanguard" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "vanguard"
+max_hp = 60
+speed = 5.2
+damage = 8
+windup = 0.32
+reach = 1.8
+size_factor = 1
+faction = "vanguard"
+model = ExtResource("3")

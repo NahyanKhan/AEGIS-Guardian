@@ -1,0 +1,352 @@
+extends Node3D
+
+# The standalone arena can use a scene-local PlayerState. Only serialized values cross reloads.
+static var _reload_save := {}
+
+const PLAYER := preload("res://Player.tscn")
+const Animator := preload("res://game/characters/CharacterAnimator.gd")
+const Materials := preload("res://game/characters/FactionMaterials.gd")
+var animator: Animator
+const Controller := preload("res://game/player/PlayerController.gd")
+const Hit := preload("res://game/combat/HitData.gd")
+const Factory := preload("res://game/autoload/EnemyFactory.gd")
+const Events := preload("res://game/autoload/GameEvents.gd")
+const Enemy := preload("res://game/enemies/EnemyBase.gd")
+const Boss := preload("res://game/enemies/BossBase.gd")
+const Legacy := preload("res://game/allies/AllyLegacy.gd")
+var boss: Boss
+var ally: Legacy
+var _sync_banner := 0.0
+const Saboteur := preload("res://game/enemies/EnemySaboteur.gd")
+const TYPES := ["drone", "vanguard", "titan_grunt", "saboteur"]
+const ORDERS := ["rush", "block", "dodge_back", "heavy_punish", "guard_break", "keep_distance"]
+var factory: Factory
+var _order := -1
+var _tags := false
+var _dummies_enabled := true
+var _duel_mode := true
+var _notice := ""
+var _last_hit := "—"
+
+@onready var world: StaticBody3D = $World
+@onready var readout: Label = $Debug/Readout
+
+var player: Controller
+var input_mode := "Keyboard/Mouse"
+
+
+func _ready() -> void:
+	_build_harbor()
+	factory = get_node_or_null("/root/EnemyFactory") as Factory
+	if not factory:
+		factory = Factory.new()
+		add_child(factory)
+	if not has_node("/root/GameEvents"):
+		var bus := Events.new()
+		add_child(bus)
+		bus.add_to_group("arena_event_bus")
+	player = PLAYER.instantiate() as Controller
+	add_child(player)
+	player.global_transform = $Markers/spawn_player.global_transform
+	if not _reload_save.is_empty():
+		player.stats.from_dict(_reload_save)
+		_reload_save = {}
+		player.stats.reset_for_mission()
+	$UpgradeOverlay.reload_requested.connect(_reload_arena, CONNECT_DEFERRED)
+	$CombatHUD.bind_player(player)
+	get_viewport().size_changed.connect(_resize_debug)
+	_resize_debug()
+	animator = player.character_animator
+	player.combat.damaged.connect(_report.bind(true))
+	player.combat.landed.connect(_report.bind(false))
+
+
+func _resize_debug() -> void:
+	var factor: float = $CombatHUD/Layout.scale.x
+	$Debug.scale = Vector2.ONE * factor
+	$Debug/Encounter.position.x = get_viewport().get_visible_rect().size.x / factor - 500.0
+
+
+func _material(color: Color, energy: float = 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	if energy > 0.0:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = energy
+	return mat
+
+
+func _box(center: Vector3, size: Vector3, mat: Material, solid: bool = false) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mesh.material = mat
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.position = center
+	world.add_child(part)
+	if solid:
+		var shape := BoxShape3D.new()
+		shape.size = size
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		collider.position = center
+		world.add_child(collider)
+	else:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _build_harbor() -> void:
+	var deck := _material(Color("101c30"))
+	var steel := _material(Color("243955"))
+	var cyan := _material(Color("00cfff"), 2.8)
+	var violet := _material(Color("9661ff"), 2.4)
+	_box(Vector3(0, -0.25, 0), Vector3(48, 0.5, 48), deck, true)
+	_grid()
+	# NavigationMesh leaves 0.5 m clearance around these walls and columns.
+	for side in [-1.0, 1.0]:
+		var x: float = side * 23.75
+		_box(Vector3(x, 1.5, 0), Vector3(0.5, 3, 48), steel, true)
+		_box(Vector3(0, 1.5, x), Vector3(47, 3, 0.5), steel, true)
+		_box(Vector3(x, 3, 0), Vector3(0.54, 0.08, 48), cyan)
+		_box(Vector3(0, 3, x), Vector3(47, 0.08, 0.54), violet)
+		for end in [-1.0, 1.0]:
+			var base := Vector3(side * 8, 0, end * 7)
+			var trim := cyan if end > 0 else violet
+			_box(base + Vector3.UP * 2.5, Vector3(3, 5, 3), steel, true)
+			for height in [0.2, 4.5, 4.8]:
+				_box(base + Vector3.UP * height, Vector3(3.04, 0.1, 3.04), trim)
+			_box(base + Vector3(0, 2.5, -end * 1.51), Vector3(0.14, 3, 0.04), trim)
+	# Distant dock silhouette outside the playable boundary.
+	for i in range(16):
+		var h := 5.0 + (i * 13 % 9)
+		var x := -37.5 + i * 5.0
+		_box(Vector3(x, h / 2, -32), Vector3(4, h, 5), deck)
+		_box(Vector3(x, h - 0.5, -29.48), Vector3(3, 0.12, 0.05), cyan)
+	var safe: Vector3 = $Markers/safe_zone.position
+	_box(safe + Vector3.UP * 0.015, Vector3(5, 0.02, 5), _material(Color("0aaf72"), 0.7))
+
+
+func _grid() -> void:
+	var line := BoxMesh.new()
+	line.size = Vector3(47, 0.004, 0.025)
+	line.material = _material(Color("215173"), 0.45)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = line
+	batch.instance_count = 46
+	for i in range(23):
+		var offset := float(i - 11) * 2.0
+		batch.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(0, 0.003, offset)))
+		batch.set_instance_transform(i + 23, Transform3D(
+				Basis(Vector3.UP, PI / 2), Vector3(offset, 0.004, 0)))
+	var grid := MultiMeshInstance3D.new()
+	grid.multimesh = batch
+	grid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(grid)
+
+
+func _report(hit: Hit, incoming: bool) -> void:
+	var result := "hit"
+	if hit.evaded:
+		result = "i-framed"
+	elif hit.guard_broken:
+		result = "guard-break"
+	elif hit.blocked:
+		result = "blocked"
+	_last_hit = "%s  %.1f  %s" % ["Taken" if incoming else "Dealt", hit.damage, result]
+
+
+func _spawn_enemy(kind: String) -> void:
+	var index := factory.active_count()
+	if index >= Factory.MAX_ACTIVE_ENEMIES:
+		_notice = "Wave full"
+		return
+	var markers := get_tree().get_nodes_in_group("spawn_enemy_harbor")
+	var marker := markers[index % markers.size()] as Node3D
+	var offset: Vector3 = Vector3.RIGHT * [0.0, 2.5, -2.5][floori(float(index) / markers.size())]
+	var enemy := factory.spawn(kind, $Wave.to_local(marker.global_position + offset)) as Enemy
+	if enemy:
+		enemy.debug_tag = _tags
+		$Wave.add_child(enemy)
+		if enemy is Saboteur:
+			enemy.duel_mode = _duel_mode
+			enemy.charge_planted.connect(_on_charge)
+
+
+func _on_charge(_saboteur: CharacterBody3D, pos: Vector3) -> void:
+	_notice = "Charge planted at %.0f, %.0f" % [pos.x, pos.z]
+
+
+func _clear_wave() -> void:
+	for enemy in $Wave.get_children():
+		enemy.queue_free()
+	_order = -1
+	_notice = ""
+
+
+func _spawn_boss(kind: String) -> void:
+	if is_instance_valid(boss):
+		boss.queue_free()
+	if factory.active_count() >= Factory.MAX_ACTIVE_ENEMIES:
+		_notice = "Wave full — press 7 to clear"
+		return
+	_notice = ""
+	var point: Vector3 = $Markers/boss_arena_titan.global_position
+	if point.distance_to(player.global_position) < 5.0:
+		point += Vector3.FORWARD * 8.0
+	boss = factory.spawn(kind, $Wave.to_local(point)) as Boss
+	if boss:
+		boss.debug_tag = _tags
+		$Wave.add_child(boss)
+
+
+func _toggle_legacy() -> void:
+	if is_instance_valid(ally):
+		ally.queue_free()
+		ally = null
+		return
+	var point := player.global_position + player.global_basis.x * 2.0
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) > 0:
+		point = NavigationServer3D.map_get_closest_point(map, point)
+	ally = factory.spawn("ally_legacy", to_local(point)) as Legacy
+	ally.set_follow_target(player)
+	ally.guardian_sync.connect(_on_sync)
+	add_child(ally)
+
+
+func _on_sync() -> void:
+	_sync_banner = 2.8
+
+
+func _toggle_dummies() -> void:
+	_dummies_enabled = not _dummies_enabled
+	for dummy: CharacterBody3D in [$Sandbag, $SparringGuard]:
+		dummy.visible = _dummies_enabled
+		# DISABLE_MODE_REMOVE also removes the inherited hit and hurt areas.
+		dummy.process_mode = Node.PROCESS_MODE_INHERIT if _dummies_enabled else Node.PROCESS_MODE_DISABLED
+
+
+func _reload_arena() -> void:
+	if not is_inside_tree() or not is_instance_valid(player):
+		return
+	_reload_save = player.stats.to_dict()
+	var result := get_tree().reload_current_scene()
+	if result != OK:
+		_reload_save = {}
+		push_error(error_string(result))
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		_reload_arena.call_deferred()
+		return
+	if not is_instance_valid(player) or player.combat.hp <= 0.0:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_P:
+				player.combat.hold_block(false)
+				$UpgradeOverlay.open(player.stats)
+				get_viewport().set_input_as_handled()
+			KEY_O: player.stats.add_data_shards(100)
+			KEY_TAB, KEY_F1: $Debug.visible = not $Debug.visible
+			KEY_G: player.stats.add_energy(50.0)
+			KEY_B: _spawn_boss("boss_titan")
+			KEY_N: _spawn_boss("boss_orchard")
+			KEY_M: _spawn_boss("boss_overmind")
+			KEY_L: _toggle_legacy()
+			KEY_U: player.ai_link.set_forced_fallback(not player.ai_link.forced_fallback)
+			KEY_0:
+				_duel_mode = not _duel_mode
+				for enemy in $Wave.get_children():
+					if enemy is Saboteur:
+						enemy.duel_mode = _duel_mode
+				_notice = ""
+			KEY_1, KEY_2, KEY_3, KEY_4: _spawn_enemy(TYPES[event.keycode - KEY_1])
+			KEY_5:
+				_clear_wave()
+				for i in Factory.MAX_ACTIVE_ENEMIES:
+					_spawn_enemy(TYPES[i % TYPES.size()])
+			KEY_6:
+				_order = (_order + 1) % ORDERS.size()
+				for enemy in $Wave.get_children():
+					enemy.apply_ai_intent(ORDERS[_order])
+			KEY_7: _clear_wave()
+			KEY_8:
+				_tags = not _tags
+				for enemy in $Wave.get_children():
+					enemy.debug_tag = _tags
+			KEY_H: _toggle_dummies()
+			KEY_T:
+				if _dummies_enabled:
+					$SparringGuard.challenge(player.global_position)
+			KEY_K: player.pivot.set_screen_shake_enabled(not player.pivot.screen_shake_enabled)
+			KEY_9:
+				var factions := Materials.PALETTES.keys()
+				animator.faction_id = factions[(factions.find(animator.faction_id) + 1) % factions.size()]
+				Materials.apply_faction(player.get_node("VisualRoot"), animator.faction_id)
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.15):
+		input_mode = "Gamepad"
+	elif event is InputEventKey or event is InputEventMouse:
+		input_mode = "Keyboard/Mouse"
+
+
+func _process(delta: float) -> void:
+	_sync_banner = maxf(0.0, _sync_banner - delta)
+	if not $Debug.visible:
+		return
+	var c := player.combat
+	var pos := player.global_position
+	readout.text = "AEGIS   /   COMBAT     %d FPS   %s\nXYZ  %.1f  %.1f  %.1f    %.1f m/s" % [
+		Engine.get_frames_per_second(), input_mode, pos.x, pos.y, pos.z,
+		Vector2(player.velocity.x, player.velocity.z).length()]
+	readout.text += "\nHP: %.0f / %.0f   Stamina %.0f   Energy %.0f" % [c.hp, c.max_hp, c.stamina, player.stats.energy]
+	readout.text += "\n%s   %s   Combo %d   Shake %s" % [animator.get_current_state(), animator.faction_id,
+		c.combo_step, "ON" if player.pivot.screen_shake_enabled else "OFF"]
+	readout.text += "\nBlock %s   Dodge %s   Cooldown %.2fs" % [
+		"ON" if c.hurtbox.is_blocking else "OFF", "INVULNERABLE" if c.action == c.Action.DODGE else "OFF", c.cooldown]
+	readout.text += "\nLast hit   " + _last_hit
+	readout.text += "\nClick to capture | Esc release | Shift sprint | J jump"
+	readout.text += "\n[F/MMB] Lock-On   [P] Upgrades   [O] +100 Shards"
+	readout.text += "\n[Backspace] Reload arena"
+	readout.text += "\nLMB/X light | RMB/Y heavy | Space/A dodge | Q/LB block"
+	readout.text += "\nT guard swing | H dummies | K shake | 9 faction"
+	readout.text += "\nEnemies %d / 8   Intent %s   %s" % [
+		factory.active_count(), ORDERS[_order] if _order >= 0 else "auto", _notice]
+	var counts := [0, 0, 0, 0]
+	for enemy in $Wave.get_children():
+		if enemy.is_in_group("enemies") and not enemy.is_queued_for_deletion() and enemy.enemy_type in TYPES:
+			counts[TYPES.find(enemy.enemy_type)] += 1
+	readout.text += "\n1 Drone ×%d | 2 Vanguard ×%d | 3 Titan ×%d | 4 Saboteur ×%d" % counts
+	readout.text += "\n5 Mixed wave | 6 Intent | 7 Clear | 8 Tags"
+	readout.text += "\n0 Saboteur mode   %s" % ("DUEL" if _duel_mode else "OBJECTIVE")
+	var panel: Label = $Debug/Encounter
+	panel.text = "B Titan   |   N Orchard   |   M Overmind   |   L LEGACY"
+	var link := player.ai_link
+	var mode := "LIVE (%.1f ms)" % link.last_rtt_ms if link.is_service_online else "FALLBACK (Local)"
+	var probs := link.last_predicted_probs
+	var top := "—"
+	if not probs.is_empty() and probs.max() > 0.0:
+		top = link.ACTIONS[probs.find(probs.max())]
+	panel.text += "\nAI Link: %s  |  U %s" % [mode, "Resume UDP" if link.forced_fallback else "Force local"]
+	panel.text += "\nLast %s  Top %s  TX/RX %d/%d" % [
+		link.recent_actions(6), top, link.packets_sent, link.packets_received]
+	if is_instance_valid(boss) and not boss.is_queued_for_deletion():
+		var status := boss.move_name if boss.move_name != "" else boss.get_state_name()
+		if boss.transition > 0.0:
+			status = "SHOCKWAVE"
+		elif boss.state == Enemy.State.ATTACK and not boss.striking:
+			status += "   %.2fs" % maxf(0.0,boss.strike_delay-boss.elapsed)
+		panel.text += "\n%s   %d / %d HP   PHASE %d\n%s" % [
+			boss.enemy_type.trim_prefix("boss_").to_upper(), ceili(boss.hp), int(boss.max_hp), boss.phase, status]
+	if is_instance_valid(ally):
+		panel.text += "\nLEGACY   %d / %d HP   %s" % [ceili(ally.hp), int(ally.max_hp), ally.get_state_name()]
+		if ally.bashing:
+			panel.text += "   Aegis Shield Bash"
+	if _sync_banner > 0.0:
+		panel.text += "\nLEGACY: Guardian Sync +30 HP / +20 Energy"
+	if c.hp <= 0.0:
+		readout.text += "\nRebooting…"

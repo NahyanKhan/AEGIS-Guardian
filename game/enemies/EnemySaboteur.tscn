@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/EnemySaboteur.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Stan.gltf" id="3"]
+
+[node name="EnemySaboteur" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "saboteur"
+max_hp = 40
+speed = 6.8
+damage = 7
+windup = 0.34
+reach = 1.7
+size_factor = 1
+faction = "saboteur"
+model = ExtResource("3")

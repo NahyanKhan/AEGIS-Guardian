@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/BossTitan.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/George.gltf" id="3"]
+
+[node name="BossTitan" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "boss_titan"
+special_interval = 7.0
+max_hp = 350
+speed = 3.2
+size_factor = 1.65
+reach = 2.5
+damage = 22
+windup = 0.5
+thresholds = PackedFloat32Array(0.5)
+accent = Color(0.46, 1, 0.03, 1)
+faction = "titan"
+model = ExtResource("3")

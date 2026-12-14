@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/EnemyDrone.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Leela.gltf" id="3"]
+
+[node name="EnemyDrone" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "drone"
+max_hp = 30
+speed = 6
+damage = 6
+windup = 0.3
+reach = 1.95
+size_factor = 0.85
+faction = "drone"
+model = ExtResource("3")
