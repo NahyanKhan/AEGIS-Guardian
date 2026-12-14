@@ -27,6 +27,15 @@ var _circle := CylinderShape3D.new()
 var _sweep := BoxShape3D.new()
 
 
+func apply_enemy_def(def: EnemyDefinition, params: Dictionary = {}) -> void:
+	super(def, params)
+	if not def:
+		return
+	thresholds = def.boss_phase_thresholds.duplicate()
+	special_interval = float(def.extra_params.get("special_interval", special_interval))
+	accent = def.extra_params.get("telegraph_color", def.accent_color)
+
+
 func _ready() -> void:
 	super()
 	armor.style = faction
@@ -149,6 +158,8 @@ func _windup(label: String, amount: float, delay: float, power: bool, radius := 
 	move_name = label
 	heavy = power
 	strike_damage = amount
+	if enemy_def and label in enemy_def.extra_params.get("heavy_moves", []):
+		strike_damage = enemy_def.heavy_damage
 	strike_delay = maxf(0.30, delay)
 	striking = false
 	_radius = radius

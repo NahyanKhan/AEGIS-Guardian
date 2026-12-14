@@ -3,16 +3,19 @@ extends Node
 const MAX_ACTIVE_ENEMIES := 8
 const Enemy := preload("res://game/enemies/EnemyBase.gd")
 const Boss := preload("res://game/enemies/BossBase.gd")
-const SCENES := {
-	"drone": preload("res://game/enemies/EnemyDrone.tscn"),
-	"vanguard": preload("res://game/enemies/EnemyVanguard.tscn"),
-	"titan_grunt": preload("res://game/enemies/EnemyTitanGrunt.tscn"),
-	"saboteur": preload("res://game/enemies/EnemySaboteur.tscn"),
-	"boss_titan": preload("res://game/enemies/BossTitan.tscn"),
-	"boss_orchard": preload("res://game/enemies/BossOrchard.tscn"),
-	"boss_overmind": preload("res://game/enemies/BossOvermind.tscn"),
-	"ally_legacy": preload("res://game/allies/AllyLegacy.tscn"),
-}
+const EnemyDefinition := preload("res://game/enemies/EnemyDef.gd")
+const DEF_DIR := "res://game/enemies/defs/"
+# Explicit dependencies keep the shipped roster in dependency-only exports.
+const BUILTIN_DEFS := [
+	preload("res://game/enemies/defs/drone.tres"),
+	preload("res://game/enemies/defs/vanguard.tres"),
+	preload("res://game/enemies/defs/titan_grunt.tres"),
+	preload("res://game/enemies/defs/saboteur.tres"),
+	preload("res://game/enemies/defs/boss_titan.tres"),
+	preload("res://game/enemies/defs/boss_orchard.tres"),
+	preload("res://game/enemies/defs/boss_overmind.tres"),
+	preload("res://game/enemies/defs/ally_legacy.tres"),
+]
 
 const V3_ENEMY_TYPES: Array[String] = [
 	"thread_mite", "load_crusher", "interrupt_imp", "boss_bottleneck",
@@ -128,6 +131,44 @@ func _preview_colors(id: String) -> Array:
 
 var _next_eid: int = 1
 var _issued: Array[WeakRef] = []
+var _defs: Dictionary[String, EnemyDefinition] = {}
+
+
+func _init() -> void:
+	for def: EnemyDefinition in BUILTIN_DEFS:
+		_register(def)
+	# Discover additional definitions once using their logical resource paths.
+	var directory := DirAccess.open(DEF_DIR)
+	if not directory:
+		return
+	for file in directory.get_files():
+		var path := DEF_DIR + file.trim_suffix(".remap")
+		if path.ends_with(".tres") and ResourceLoader.exists(path):
+			var def := ResourceLoader.load(path) as EnemyDefinition
+			if def and not _defs.has(def.id):
+				_register(def)
+
+
+func _register(def: EnemyDefinition) -> void:
+	if def.id.is_empty():
+		return
+	if not def.model_path.is_empty() and ResourceLoader.exists(def.model_path):
+		def.cached_model = ResourceLoader.load(def.model_path) as PackedScene
+	_defs[def.id] = def
+
+
+func get_def(type: String) -> EnemyDefinition:
+	return _defs.get(type)
+
+
+func has_def(type: String) -> bool:
+	return _defs.has(type)
+
+
+func list_registered_types() -> Array[String]:
+	var ids: Array[String] = _defs.keys()
+	ids.sort()
+	return ids
 
 
 func _prune() -> void:
@@ -168,30 +209,43 @@ func active_count() -> int:
 
 
 func spawn(type: String, pos: Vector3, params: Dictionary = {}) -> CharacterBody3D:
-	var preview := type in V3_ENEMY_TYPES
-	if not preview and not SCENES.has(type):
+	var def := get_def(type)
+	var preview := type in V3_ENEMY_TYPES and (not def or not def.scene)
+	if not preview and (not def or not def.scene):
 		push_warning("Unknown enemy type '%s'. Using drone." % type)
 		type = "drone"
+		def = get_def(type)
 
-	var ally: bool = type == "ally_legacy"
+	var ally := not preview and def.role == "ally"
 	# Map previews can lay out the whole roster. Keep the v2 combat cap intact.
 	if not preview and not ally and active_count() >= MAX_ACTIVE_ENEMIES:
 		push_warning("Active enemy cap reached (8). Spawn skipped.")
 		return null
 	var eid: int = _next_eid
 	_next_eid += 1
-	var adaptation := clampf(float(params.get("adaptivity", 0.25)), 0.0, 1.0)
 	var body: Enemy
 	if preview:
 		var capsule := PreviewEnemy.new()
 		capsule.build(type, _preview_colors(type))
 		body = capsule
+		body.enemy_type = type
+		body.adaptivity = clampf(float(params.get("adaptivity", 0.25)), 0.0, 1.0)
+		body.hp = body.max_hp
 	else:
-		body = (SCENES[type] as PackedScene).instantiate() as Enemy
+		var instance := def.scene.instantiate()
+		if not instance is Enemy:
+			if instance:
+				instance.free()
+			push_error("Expected an EnemyBase scene for '%s'." % type)
+			return null
+		body = instance
+		body.apply_enemy_def(def, params)
+		body.set_meta("enemy_def", def)
+		if ally and body.is_in_group("enemies"):
+			body.remove_from_group("enemies")
+		elif not ally and not body.is_in_group("enemies"):
+			body.add_to_group("enemies")
 	body.eid = eid
-	body.enemy_type = type
-	body.adaptivity = adaptation
-	body.hp = body.max_hp
 	if body is Boss:
 		body.factory = self
 	_issued.append(weakref(body))
@@ -201,6 +255,6 @@ func spawn(type: String, pos: Vector3, params: Dictionary = {}) -> CharacterBody
 	body.collision_mask = 5 if ally else 7
 	body.set_meta("eid", eid)
 	body.set_meta("enemy_type", type)
-	body.set_meta("adaptivity", adaptation)
+	body.set_meta("adaptivity", body.adaptivity)
 	body.set_meta("params", params.duplicate(true))
 	return body

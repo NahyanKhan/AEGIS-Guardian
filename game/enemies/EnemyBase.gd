@@ -1,6 +1,7 @@
 class_name EnemyBase
 extends CharacterBody3D
 
+const EnemyDefinition := preload("res://game/enemies/EnemyDef.gd")
 const Mech := preload("res://game/characters/MechVisual.gd")
 const Hit := preload("res://game/combat/HitData.gd")
 const Strike := preload("res://game/combat/Hitbox.gd")
@@ -22,6 +23,7 @@ enum State { IDLE, CHASE, ATTACK, BLOCK, DODGE, RETREAT, STAGGER, REBOOTING }
 @export var faction := "drone"
 @export var model: PackedScene = preload("res://game/characters/assets/models/Leela.gltf")
 @export_range(0, 1) var adaptivity: float = 0.25
+var enemy_def: EnemyDefinition = null
 var eid: int = 0
 var hp: float
 var state := State.IDLE
@@ -61,6 +63,27 @@ var _last_tag := ""
 @onready var hitbox: Strike = $Hitbox
 @onready var hurtbox: Receiver = $Hurtbox
 @onready var tag: Label3D = $Tag
+
+
+## Configure before add_child so _ready builds the correct rig and colliders.
+func apply_enemy_def(def: EnemyDefinition, params: Dictionary = {}) -> void:
+	if not def:
+		return
+	enemy_def = def
+	enemy_type = def.id
+	max_hp = def.max_hp * maxf(0.0, float(params.get("hp_mult", 1.0)))
+	hp = max_hp
+	adaptivity = clampf(float(params.get("adaptivity", def.default_adaptivity)), 0.0, 1.0)
+	speed = def.move_speed
+	damage = def.attack_damage
+	windup = def.telegraph_time
+	reach = float(def.extra_params.get("reach", reach))
+	size_factor = def.visual_scale
+	faction = def.faction_id
+	if def.cached_model:
+		model = def.cached_model
+	if "duel_mode" in self:
+		set("duel_mode", params.get("duel_mode", def.extra_params.get("duel_mode", false)))
 
 
 func _ready() -> void:
@@ -277,7 +300,7 @@ func _pursue(dist: float, toward: Vector3) -> void:
 func _attack(power: bool) -> void:
 	_enter(State.ATTACK)
 	heavy = power
-	strike_damage = damage
+	strike_damage = enemy_def.heavy_damage if power and enemy_def else damage
 	strike_delay = maxf(0.30, windup)
 	striking = false
 
@@ -330,6 +353,9 @@ func _receive(hit: Hit) -> void:
 		if hit.blocked:
 			hit.damage *= 0.3
 	var multiplier := _damage_scale(rear)
+	# Subclasses gate rear vulnerability by phase.
+	if enemy_def and rear and multiplier > 1.0:
+		multiplier = enemy_def.rear_damage_mult
 	hit.damage *= multiplier
 	FX.impact(get_tree(), global_position + Vector3.UP * size_factor, hit, multiplier > 1.0)
 	hp = maxf(0.0, hp - hit.damage)
@@ -341,8 +367,8 @@ func _receive(hit: Hit) -> void:
 		_on_hit(hit, rear)
 
 
-func _damage_scale(_rear: bool) -> float:
-	return 1.0
+func _damage_scale(rear: bool) -> float:
+	return enemy_def.rear_damage_mult if enemy_def and rear else 1.0
 
 
 func _on_hit(hit: Hit, _rear: bool) -> void:
