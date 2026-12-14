@@ -3,6 +3,8 @@ extends Node3D
 # The standalone arena can use a scene-local PlayerState. Only serialized values cross reloads.
 static var _reload_save := {}
 
+const Lanes := preload("res://game/enemies/cpu/LaneMarkerHelper.gd")
+var _cpu_lanes: Node3D
 const PLAYER := preload("res://Player.tscn")
 const Animator := preload("res://game/characters/CharacterAnimator.gd")
 const Materials := preload("res://game/characters/FactionMaterials.gd")
@@ -64,7 +66,7 @@ func _ready() -> void:
 		player.stats.reset_for_mission()
 	$UpgradeOverlay.reload_requested.connect(_reload_arena, CONNECT_DEFERRED)
 	$CombatHUD.bind_player(player)
-	_power_hint.offset_left = -470.0
+	_power_hint.offset_left = -680.0
 	get_viewport().size_changed.connect(_resize_debug)
 	_resize_debug()
 	animator = player.character_animator
@@ -285,9 +287,9 @@ func _try_overdrive() -> void:
 	if powers.trigger_overdrive():
 		$CombatHUD.show_toast("NPU OVERDRIVE   •   CPU + GPU + NPU")
 	elif powers.overdrive_used_this_fight:
-		$CombatHUD.show_toast("Overdrive used   [F3 / Y] Reset")
+		$CombatHUD.show_toast("Overdrive used   [F3] Reset")
 	else:
-		$CombatHUD.show_toast("Need HP below 25% and full energy   [F3 / Y] Prime")
+		$CombatHUD.show_toast("Need HP below 25% and full energy   [F3] Prime")
 
 
 func _power_test(key: Key) -> void:
@@ -299,11 +301,99 @@ func _power_test(key: Key) -> void:
 			else:
 				powers.debug_unlocked_modes.clear()
 			player.refresh_unlocks()
-		KEY_F3, KEY_Y: _prime_overdrive()
+		KEY_F3: _prime_overdrive()
+		KEY_Y:
+			if is_instance_valid(_cpu_lanes):
+				_switch_cpu_lanes()
+			else:
+				_prime_overdrive()
+		KEY_F4: _toggle_cpu_lanes()
+		KEY_F7, KEY_I: _cpu_squad()
+		KEY_F8, KEY_COMMA: _cpu_boss()
 		KEY_V: _try_overdrive()
 		KEY_Z: player.toggle_mode("cpu")
 		KEY_X: player.toggle_mode("gpu")
 		KEY_C: player.toggle_mode("npu")
+
+
+func _toggle_cpu_lanes() -> void:
+	if is_instance_valid(_cpu_lanes):
+		remove_child(_cpu_lanes)
+		_cpu_lanes.queue_free()
+		_cpu_lanes = null
+		return
+	_cpu_lanes = Node3D.new()
+	_cpu_lanes.name = "CPUTracks"
+	add_child(_cpu_lanes)
+	for i in 4:
+		var performance := i < 2
+		var kind := "lane_p" if performance else "lane_e"
+		var id := i % 2 + 1
+		var marker := Marker3D.new()
+		marker.name = kind + "_" + str(id)
+		marker.add_to_group(kind)
+		var width := 4.8 if performance else 2.8
+		marker.set_meta("half_width", width * 0.5)
+		marker.set_meta("half_length", 11.0)
+		marker.position = Vector3((-1 if id == 1 else 1) * (4 if performance else 12), 0, 1)
+		_cpu_lanes.add_child(marker)
+		var edge := Lanes.material(Color("317cff") if performance else Lanes.BLUE)
+		var surface := Lanes.material(Color("122e64") if performance else Color("054454"), false)
+		Lanes.plate(marker, Vector3.UP * 0.012, Vector3(width, 0.016, 22), surface)
+		for side: int in [-1, 1]:
+			Lanes.plate(marker, Vector3(side * (width / 2 - 0.06), 0.028, 0), Vector3(0.1, 0.012, 22), edge)
+		for z in [-8, 0, 8]:
+			var label := Lanes.caption(marker, Vector3(0, 0.05, z), ("P  //  2x" if performance else "E  /  CLEAR"))
+			label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			label.rotation_degrees.x = -90
+			label.pixel_size = 0.013
+	var pad := Marker3D.new()
+	pad.name = "lane_switch_1"
+	pad.add_to_group("lane_switch")
+	pad.position = Vector3(0, 0, 8)
+	_cpu_lanes.add_child(pad)
+	Lanes.ring(pad, 1.4, Lanes.ICE)
+	Lanes.caption(pad, Vector3.UP * 0.25, "[Y]  ROUTE  P / E")
+
+
+func _switch_cpu_lanes() -> void:
+	var bus := get_node_or_null("/root/GameEvents")
+	if bus and bus.has_signal("lane_switched"):
+		# VB1 may expose a pad ID or a marker reference.
+		var args: Array = [&"lane_switched"]
+		for arg in Lanes.switch_args(bus):
+			match arg.type:
+				TYPE_INT: args.append(1)
+				TYPE_BOOL: args.append(true)
+				TYPE_OBJECT: args.append(_cpu_lanes.get_node("lane_switch_1"))
+				TYPE_VECTOR3: args.append(_cpu_lanes.get_node("lane_switch_1").global_position)
+				_: args.append("lane_switch_1")
+		bus.callv("emit_signal", args)
+	else:
+		for unit in factory.get_active_enemies():
+			if unit.has_method("switch_lane"):
+				unit.call("switch_lane")
+	_notice = "Routing Crusher to P / Mite to E"
+	if not is_instance_valid(boss) or boss.phase != 3:
+		$CombatHUD.show_toast(_notice)
+
+
+func _cpu_squad() -> void:
+	if factory.active_count() + 4 > Factory.MAX_ACTIVE_ENEMIES:
+		$CombatHUD.show_toast("Need 4 slots  /  [7] Clear wave")
+		return
+	for kind: String in ["thread_mite", "thread_mite", "load_crusher", "interrupt_imp"]:
+		_spawn_enemy(kind)
+
+
+func _cpu_boss() -> void:
+	if not is_instance_valid(_cpu_lanes):
+		_toggle_cpu_lanes()
+	_spawn_boss("boss_bottleneck")
+	if is_instance_valid(boss) and not boss.is_queued_for_deletion():
+		$CombatHUD.show_toast("THE BOTTLENECK   /   Strike the jams")
+	else:
+		$CombatHUD.show_toast("Wave full  /  [7] Clear wave")
 
 
 func _input(event: InputEvent) -> void:
@@ -315,7 +405,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_Z, KEY_X, KEY_C, KEY_V, KEY_F2, KEY_F3, KEY_Y:
+			KEY_Z, KEY_X, KEY_C, KEY_V, KEY_F2, KEY_F3, KEY_Y, KEY_F4, KEY_F7, KEY_F8, KEY_I, KEY_COMMA:
 				_power_test(event.keycode)
 				get_viewport().set_input_as_handled()
 			KEY_P:
@@ -374,7 +464,13 @@ func _process(delta: float) -> void:
 	elif _prime_left > 0.0:
 		_power_hint.text = "[V] Activate Overdrive   %.1f s" % _prime_left
 	else:
-		_power_hint.text = "[F3/Y] Prime   [V] Overdrive   [G] +50   [Tab] Debug"
+		_power_hint.text = "[F3] Prime  [V] Drive  [F4] Lanes  [F7] Squad  [F8] Boss  [Tab] Info"
+	if is_instance_valid(_cpu_lanes):
+		_power_hint.text = "[Y] Route   " + _power_hint.text
+	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
+		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
+	if is_instance_valid(boss) and boss.enemy_type == "boss_bottleneck" and boss.hp > 0:
+		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
 		return
@@ -413,7 +509,8 @@ func _process(delta: float) -> void:
 		drive = "READY"
 	panel.text += "\nPower %s   Overdrive %s   Unlocked %s" % [
 		powers.current.to_upper(), drive, ", ".join(powers.available()).to_upper()]
-	panel.text += "\nZ CPU | X GPU | C NPU | V Overdrive\nF2 Toggle unlocks | F3/Y Prime Overdrive"
+	panel.text += "\nZ CPU | X GPU | C NPU | V Overdrive\nF2 Toggle unlocks | F3 Prime Overdrive"
+	panel.text += "\nF4 Lanes | F7/I Squad | F8 or [,] Boss | Y Route"
 	var link := player.ai_link
 	var mode := "LIVE (%.1f ms)" % link.last_rtt_ms if link.is_service_online else "FALLBACK (Local)"
 	var probs := link.last_predicted_probs

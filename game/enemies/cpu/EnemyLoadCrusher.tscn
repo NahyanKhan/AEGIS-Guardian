@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/cpu/EnemyLoadCrusher.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/George.gltf" id="3"]
+
+[node name="EnemyLoadCrusher" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "load_crusher"
+max_hp = 140.0
+speed = 3
+size_factor = 1.25
+reach = 3
+damage = 20.0
+windup = 0.68
+faction = "aegis"
+model = ExtResource("3")

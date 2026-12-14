@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/cpu/BossBottleneck.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "boss_bottleneck"
+display_name = "THE BOTTLENECK"
+role = "boss"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Mike.gltf"
+visual_scale = 1.65
+faction_id = "drone"
+primary_color = Color(0.09, 0.21, 0.35, 1)
+accent_color = Color(0, 0.780392, 0.992157, 1)
+max_hp = 420.0
+move_speed = 3.6
+attack_damage = 24.0
+heavy_damage = 24.0
+telegraph_time = 0.72
+abilities = PackedStringArray("Gate Slam", "Lane Jam", "Core Shield")
+boss_phase_thresholds = PackedFloat32Array(0.66, 0.33)
+extra_params = {"reach": 3.8, "special_interval": 5.0, "shield": 0.25, "exposed": 2.0, "exposure_seconds": 8.0}

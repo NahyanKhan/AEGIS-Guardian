@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/cpu/EnemyInterruptImp.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "interrupt_imp"
+display_name = "Interrupt Imp"
+role = "disruptor"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Stan.gltf"
+visual_scale = 0.9
+faction_id = "aegis"
+primary_color = Color(0.09, 0.21, 0.35, 1)
+accent_color = Color(0, 0.780392, 0.992157, 1)
+max_hp = 45.0
+move_speed = 5.8
+attack_damage = 8.0
+heavy_damage = 8.0
+telegraph_time = 0.45
+abilities = PackedStringArray("Interrupt Pulse")
+extra_params = {"reach": 1.8, "blink_interval": 5.0, "pulse_radius": 3.2}

@@ -76,6 +76,9 @@ var impulse := Vector3.ZERO
 var motion := Vector3.ZERO
 var elapsed := 0.0
 var stun := 0.0
+var interrupt_immunity := 0.0
+const INTERRUPT_STUN := 1.0
+const INTERRUPT_GRACE := 2.5
 var _direction := Vector3.FORWARD
 var _queued := false
 var _opened := false
@@ -250,7 +253,7 @@ func _interrupt(seconds: float) -> void:
 	combo_step = 0
 	_queued = false
 	motion = Vector3.ZERO
-	stun = seconds
+	stun = maxf(stun, seconds) if seconds > 0.0 else 0.0
 
 
 func _receive(hit: Hit) -> void:
@@ -269,7 +272,15 @@ func _receive(hit: Hit) -> void:
 		hit.guard_broken = hit.guard_break or stamina <= 0.0
 	hp = maxf(0.0, hp - hit.damage)
 	FX.impact(get_tree(), hurtbox.global_position + Vector3.UP, hit)
-	if not hit.blocked or hit.guard_broken or hp <= 0.0:
+	var pulse := (is_instance_valid(hit.attacker)
+		and hit.attacker.has_method("is_interrupt_pulse")
+		and bool(hit.attacker.call("is_interrupt_pulse")))
+	if pulse and hp > 0.0 and not hit.blocked:
+		# Shared across every Imp. Immune pulses still damage but never refresh stagger.
+		if interrupt_immunity <= 0.0:
+			_interrupt(INTERRUPT_STUN)
+			interrupt_immunity = INTERRUPT_STUN + INTERRUPT_GRACE
+	elif not hit.blocked or hit.guard_broken or hp <= 0.0:
 		_interrupt(0.7 if hit.guard_broken else 0.22)
 	impulse = hit.direction * hit.knockback * (0.2 if hit.blocked else 1.0)
 	if surge:
@@ -306,6 +317,8 @@ func _hit_stop(duration: float) -> void:
 
 
 func _exit_tree() -> void:
+	stun = 0.0
+	interrupt_immunity = 0.0
 	_freezes -= _local_freezes
 	_local_freezes = 0
 	if _freezes == 0 or surge:
@@ -313,6 +326,7 @@ func _exit_tree() -> void:
 
 
 func start_reboot() -> void:
+	interrupt_immunity = 0.0
 	_interrupt(0.0)
 	impulse = Vector3.ZERO
 	_block_held = false
@@ -326,6 +340,7 @@ func reset() -> void:
 	reboot_left = 0.0
 	protection = 0.0
 	hurtbox.set_deferred("monitorable", true)
+	interrupt_immunity = 0.0
 	_interrupt(0.0)
 	hp = max_hp
 	stamina = max_stamina
@@ -350,7 +365,12 @@ func tick(delta: float, moving: bool) -> void:
 	special_remaining = move_toward(special_remaining, 0.0, delta)
 	if special_remaining < 0.000001:
 		special_remaining = 0.0
+	interrupt_immunity = move_toward(interrupt_immunity, 0.0, delta)
+	if interrupt_immunity < 0.000001:
+		interrupt_immunity = 0.0
 	stun = move_toward(stun, 0.0, delta)
+	if stun < 0.000001:
+		stun = 0.0
 	elapsed += delta
 	hold_block(_block_held)
 	if hurtbox.is_blocking:

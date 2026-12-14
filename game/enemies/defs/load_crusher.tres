@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/cpu/EnemyLoadCrusher.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "load_crusher"
+display_name = "Load Crusher"
+role = "heavy"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/George.gltf"
+visual_scale = 1.25
+faction_id = "aegis"
+primary_color = Color(0.09, 0.21, 0.35, 1)
+accent_color = Color(0, 0.780392, 0.992157, 1)
+max_hp = 140.0
+move_speed = 3
+attack_damage = 20.0
+heavy_damage = 20.0
+telegraph_time = 0.68
+abilities = PackedStringArray("Load Slam")
+extra_params = {"reach": 3, "armour": 0.65, "overload": 2.0}
