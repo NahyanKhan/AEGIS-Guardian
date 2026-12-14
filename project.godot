@@ -23,6 +23,8 @@ EnemyFactory="*res://game/autoload/EnemyFactory.gd"
 AILink="*res://game/autoload/AILink.gd"
 MissionManager="*res://game/autoload/MissionManager.gd"
 AudioManager="*res://game/autoload/AudioManager.gd"
+LevelLoader="*res://game/autoload/LevelLoader.gd"
+Progress="*res://game/autoload/Progress.gd"
 
 [display]
 
@@ -102,6 +104,19 @@ toggle_benchmark={
 pause={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"physical_keycode":4194305)]
+}
+
+mode_cpu={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":49)]
+}
+mode_gpu={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":50)]
+}
+mode_npu={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"physical_keycode":51)]
 }
 
 [layer_names]
