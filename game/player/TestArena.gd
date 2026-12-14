@@ -396,6 +396,102 @@ func _cpu_boss() -> void:
 		$CombatHUD.show_toast("Wave full  /  [7] Clear wave")
 
 
+const GPU := preload("res://game/enemies/gpu/GpuMarkerHelper.gd")
+var _gpu_rig: Node3D
+
+
+class ArcPillar extends Marker3D:
+	var hold_left := 0.0
+	var cooldown := 0.0
+	var label: Label3D
+	var halo: MeshInstance3D
+
+	func _ready() -> void:
+		GPU.Parts.ring(self, GPU.PILLAR_RADIUS, GPU.CYAN)
+		halo = GPU.Parts.ring(self, 1.88, GPU.CYAN)
+		halo.hide()
+		var light := GPU.Parts.material(GPU.CYAN)
+		for side: int in [-1, 1]:
+			GPU.Parts.plate(self, Vector3(side * 0.21,0.85,-2), Vector3(0.12,1.7,0.12), light)
+		label = GPU.Parts.caption(self, Vector3(0,2.15,-2), "")
+
+	func _physics_process(delta: float) -> void:
+		var body := get_tree().get_first_node_in_group("player") as Node3D
+		var occupied := body != null and GPU.inside(self, body.global_position)
+		var prior := hold_left > 0
+		hold_left = GPU.HOLD if occupied else maxf(0, hold_left - delta)
+		set_meta("hold_left", hold_left)
+		halo.visible = hold_left > 0
+		if prior != halo.visible:
+			GPU.notify_marker(self, &"pillar_held", halo.visible)
+		label.text = "ARC 0%s   /   " % String(name).right(1)
+		label.text += "ACTIVE  %.1fs" % hold_left if halo.visible else "STEP IN"
+		cooldown -= delta
+		if halo.visible and cooldown <= 0.000001:
+			cooldown = 1.2
+			get_tree().call_group("pixel_swarms", "apply_aoe_burst", global_position, 7.0, 40.0)
+			GPU.pulse(self, 7.0, GPU.CYAN)
+
+
+class DistrictPad extends Marker3D:
+	var surface: MeshInstance3D
+	var label: Label3D
+	var grid := GPU.Parts.material(GPU.CYAN)
+
+	func _ready() -> void:
+		surface = GPU.Parts.plate(self, Vector3(0,0.04,0), Vector3(4,0.02,4), GPU.Parts.material(Color("074a71"), false))
+		for i in range(-2, 3):
+			GPU.Parts.plate(self, Vector3(i,0.06,0), Vector3(0.04,0.01,4), grid)
+			GPU.Parts.plate(self, Vector3(0,0.06,i), Vector3(4,0.01,0.04), grid)
+		label = GPU.Parts.caption(self, Vector3(0,0.52,1.8), "")
+		set_rendered(true)
+
+	func set_rendered(value: bool) -> void:
+		set_meta("rendered", value)
+		surface.visible = value
+		grid.albedo_color = GPU.CYAN if value else Color.LIGHT_GRAY
+		grid.emission_enabled = value
+		label.text = "DISTRICT 0%s  /  " % String(name).right(1)
+		label.text += "RENDERED" if value else "WIREFRAME"
+
+
+func _toggle_gpu_rig() -> void:
+	if is_instance_valid(_gpu_rig):
+		remove_child(_gpu_rig)
+		_gpu_rig.queue_free()
+		_gpu_rig = null
+		return
+	_gpu_rig = Node3D.new()
+	_gpu_rig.name = "RenderForge"
+	add_child(_gpu_rig)
+	for i in 2:
+		var side := 2 * i - 1
+		var arc := ArcPillar.new()
+		arc.name = "arc_pillar_%d" % (i + 1)
+		arc.add_to_group("arc_pillar")
+		arc.position = Vector3(side * 4, 0, 6)
+		_gpu_rig.add_child(arc)
+		var pad := DistrictPad.new()
+		pad.name = "district_%d" % (i + 1)
+		pad.add_to_group("district")
+		pad.position = Vector3(side * 5, 0, -3)
+		_gpu_rig.add_child(pad)
+
+
+func _gpu_test(key: Key) -> void:
+	if key == KEY_BRACKETLEFT or not is_instance_valid(_gpu_rig):
+		_toggle_gpu_rig()
+	if key == KEY_PERIOD:
+		_spawn_boss("boss_frame_dropper")
+	elif key == KEY_BRACKETRIGHT:
+		if factory.active_count() + 3 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("Need 3 open slots   /   [7] Clear wave")
+			return
+		var lineup := {"pixel_swarm": Vector3(-3,0,0), "polygon_brute": Vector3(0,0,-4), "shader_wisp": Vector3(5,0,0)}
+		for kind: String in lineup:
+			$Wave.add_child(factory.spawn(kind, lineup[kind]))
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
@@ -407,6 +503,9 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_Z, KEY_X, KEY_C, KEY_V, KEY_F2, KEY_F3, KEY_Y, KEY_F4, KEY_F7, KEY_F8, KEY_I, KEY_COMMA:
 				_power_test(event.keycode)
+				get_viewport().set_input_as_handled()
+			KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_PERIOD:
+				_gpu_test(event.keycode)
 				get_viewport().set_input_as_handled()
 			KEY_P:
 				player.combat.hold_block(false)
@@ -469,7 +568,7 @@ func _process(delta: float) -> void:
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
 		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
-	if is_instance_valid(boss) and boss.enemy_type == "boss_bottleneck" and boss.hp > 0:
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper"] and boss.hp > 0:
 		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
@@ -511,6 +610,7 @@ func _process(delta: float) -> void:
 		powers.current.to_upper(), drive, ", ".join(powers.available()).to_upper()]
 	panel.text += "\nZ CPU | X GPU | C NPU | V Overdrive\nF2 Toggle unlocks | F3 Prime Overdrive"
 	panel.text += "\nF4 Lanes | F7/I Squad | F8 or [,] Boss | Y Route"
+	panel.text += "\nGPU   [ Rig   |   ] Squad   |   . Frame Dropper"
 	var link := player.ai_link
 	var mode := "LIVE (%.1f ms)" % link.last_rtt_ms if link.is_service_online else "FALLBACK (Local)"
 	var probs := link.last_predicted_probs

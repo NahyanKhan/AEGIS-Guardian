@@ -17,6 +17,9 @@ class SurgeHitbox extends Strike:
 	var volume := CylinderShape3D.new()
 
 	func _on_area_entered(area: Area3D) -> void:
+		# Swarms are resolved per pixel when the wave is released.
+		if area.get_parent().is_in_group("pixel_swarms"):
+			return
 		# Large hurtboxes may overlap the rim while their centers are beyond it.
 		var offset := area.global_position - global_position
 		offset.y = 0.0
@@ -76,6 +79,7 @@ var impulse := Vector3.ZERO
 var motion := Vector3.ZERO
 var elapsed := 0.0
 var stun := 0.0
+var freeze_left := 0.0
 var interrupt_immunity := 0.0
 const INTERRUPT_STUN := 1.0
 const INTERRUPT_GRACE := 2.5
@@ -98,8 +102,16 @@ func _ready() -> void:
 	hitbox.contact.connect(_contact)
 
 
+func freeze_frame(seconds: float) -> void:
+	if hp <= 0 or reboot_left > 0 or hurtbox.is_invincible:
+		return
+	freeze_left = maxf(freeze_left, seconds)
+	_block_held = false
+	_interrupt(stun)
+
+
 func locked() -> bool:
-	return reboot_left > 0 or hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE, Action.SPECIAL]
+	return freeze_left > 0 or reboot_left > 0 or hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE, Action.SPECIAL]
 
 
 func apply_upgrades(stats: Stats) -> void:
@@ -190,6 +202,7 @@ func _surge_tick() -> void:
 	if not _opened and elapsed >= CHARGE:
 		_opened = true
 		surge.volume.radius = _burst_radius
+		get_tree().call_group("pixel_swarms", "apply_aoe_burst", surge.global_position, _burst_radius, special_damage)
 		surge.open(true, special_damage, special_force)
 		Events.cue(get_tree(), "special_surge", hurtbox.global_position)
 		surge_released.emit(_burst_radius)
@@ -317,6 +330,7 @@ func _hit_stop(duration: float) -> void:
 
 
 func _exit_tree() -> void:
+	freeze_left = 0.0
 	stun = 0.0
 	interrupt_immunity = 0.0
 	_freezes -= _local_freezes
@@ -326,6 +340,7 @@ func _exit_tree() -> void:
 
 
 func start_reboot() -> void:
+	freeze_left = 0.0
 	interrupt_immunity = 0.0
 	_interrupt(0.0)
 	impulse = Vector3.ZERO
@@ -337,6 +352,7 @@ func start_reboot() -> void:
 
 
 func reset() -> void:
+	freeze_left = 0.0
 	reboot_left = 0.0
 	protection = 0.0
 	hurtbox.set_deferred("monitorable", true)
@@ -354,6 +370,11 @@ func reset() -> void:
 # Called by the body before move_and_slide, once per physics tick.
 func tick(delta: float, moving: bool) -> void:
 	motion = Vector3.ZERO
+	if freeze_left > 0.0:
+		freeze_left = maxf(0, freeze_left - delta)
+		if freeze_left < 0.000001:
+			freeze_left = 0.0
+		return
 	if hp <= 0.0:
 		return
 	if protection > 0.0:

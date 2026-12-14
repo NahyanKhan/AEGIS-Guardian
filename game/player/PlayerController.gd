@@ -358,7 +358,7 @@ func _special_input(event: InputEvent) -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_echo() or movement_locked or combat.hp <= 0.0 or combat.reboot_left > 0:
+	if event.is_echo() or movement_locked or combat.freeze_left > 0.0 or combat.hp <= 0.0 or combat.reboot_left > 0:
 		return
 	if _power_input(event):
 		return
@@ -429,6 +429,12 @@ func _physics_process(delta: float) -> void:
 		combat.reboot_left -= delta
 		if combat.reboot_left <= 0.000001:
 			_recover()
+		return
+	if combat.freeze_left > 0.0:
+		_walking = Vector2.ZERO
+		_jump_requested = false
+		velocity = Vector3.ZERO
+		combat.tick(delta, false)
 		return
 	_track_target()
 	var dodging := combat.action == Combat.Action.DODGE
