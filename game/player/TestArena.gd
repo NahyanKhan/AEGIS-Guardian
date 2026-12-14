@@ -584,6 +584,9 @@ func _process(delta: float) -> void:
 	readout.text += "\nBlock %s   Dodge %s   Cooldown %.2fs" % [
 		"ON" if c.hurtbox.is_blocking else "OFF", "INVULNERABLE" if c.action == c.Action.DODGE else "OFF", c.cooldown]
 	readout.text += "\nLast hit   " + _last_hit
+	readout.text += "\n" + $CombatHUD.neural_debug()
+	var last := c.last_perfect_dodge_ms
+	readout.text += "\nPerfect Dodge   " + ("—" if last < 0 else "%.1fs ago" % ((Time.get_ticks_msec() - last) * 0.001))
 	readout.text += "\nClick to capture | Esc release | Shift sprint | J jump"
 	readout.text += "\n[F/MMB] Lock-On   [P] Upgrades   [O] +100 Shards"
 	readout.text += "\n[Backspace] Reload arena"

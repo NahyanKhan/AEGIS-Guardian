@@ -27,6 +27,19 @@ var packets_sent: int = 0
 var packets_received: int = 0
 var last_predicted_probs: Array = []
 var forced_fallback := false
+var _predictions: Dictionary[int, Dictionary] = {}
+const NO_PREDICTION := {}
+
+
+func get_enemy_predicted_intent(eid: int) -> Dictionary:
+	return _predictions.get(eid, NO_PREDICTION)
+
+
+func get_top_predicted_intent() -> String:
+	# The six probabilities describe player actions, not enemy intents.
+	if last_predicted_probs.size() != ACTIONS.size() or last_predicted_probs.max() <= 0:
+		return ""
+	return RESPONSES[last_predicted_probs.find(last_predicted_probs.max())][0]
 
 var _udp := PacketPeerUDP.new()
 var _seq := 0
@@ -68,6 +81,7 @@ func reset_session(mission_id: String = "") -> void:
 	_actions.clear()
 	_timestamps.clear()
 	_last_result = _seq
+	_predictions.clear()
 	last_predicted_probs = []
 	_next_local = 0
 	_awaiting_since = -1
@@ -96,6 +110,7 @@ func _set_online(online: bool) -> void:
 	is_service_online = online
 	is_service_ready = online
 	active_predictor_device = "UDP" if online else "LOCAL"
+	_predictions.clear()
 	last_predicted_probs = []
 	ai_status_changed.emit(online)
 
@@ -170,6 +185,9 @@ func _process(_delta: float) -> void:
 	if not player or player.is_queued_for_deletion():
 		return
 	var active := _active_enemies()
+	for eid: int in _predictions.keys():
+		if not active.has(eid):
+			_predictions.erase(eid)
 	if active.is_empty():
 		return
 	if not forced_fallback:
@@ -250,7 +268,7 @@ func _receive(msg: Dictionary, now: int) -> void:
 		else:
 			for entry in msg.intents:
 				if entry is Dictionary:
-					_dispatch(active, _integer(entry.get("eid")), entry.get("intent"), probs)
+					_dispatch(active, _integer(entry.get("eid")), entry.get("intent"), probs, entry.get("confidence"))
 	message.emit(msg)
 
 
@@ -273,12 +291,25 @@ func _probabilities(value: Variant) -> Array:
 	return probs
 
 
-func _dispatch(active: Dictionary, eid: int, intent: Variant, probs: Array) -> void:
+func _dispatch(active: Dictionary, eid: int, intent: Variant, probs: Array, score: Variant = null) -> void:
 	if not intent is String or intent not in Enemy.INTENTS:
 		return
 	if not _live(active.get(eid)):
 		return
 	var enemy := active[eid] as Enemy
+	# When the service omits confidence, use the strongest compatible
+	# player prediction. Preserve the exact dispatched response in all cases.
+	var confidence := 0.0
+	if (score is float or score is int) and is_finite(score):
+		confidence = clampf(score, 0.0, 1.0)
+	elif probs.size() == RESPONSES.size():
+		for i in RESPONSES.size():
+			if intent in RESPONSES[i]:
+				confidence = maxf(confidence, probs[i])
+	var prediction := {"intent": intent, "confidence": confidence,
+		"source": "live" if is_service_online else "local", "ts_ms": Time.get_ticks_msec()}
+	prediction.make_read_only()
+	_predictions[eid] = prediction
 	enemy.apply_ai_intent(intent, probs)
 	intent_dispatched.emit(eid, intent, probs)
 

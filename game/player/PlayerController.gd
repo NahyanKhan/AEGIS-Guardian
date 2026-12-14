@@ -113,6 +113,7 @@ func _ready() -> void:
 	combat.surge_released.connect(_release_surge)
 	combat.combat_action_performed.connect(_animate)
 	combat.block_changed.connect(character_animator.set_blocking)
+	combat.perfect_dodge_triggered.connect(_perfect_dodge)
 	combat.damaged.connect(_damaged)
 	combat.landed.connect(_landed)
 	combat.defeated.connect(_reboot)
@@ -306,6 +307,19 @@ func _release_surge(radius: float) -> void:
 		fx.play_wave(global_position + Vector3.UP * 0.65, CYAN, radius, 0.48)
 
 
+func _perfect_dodge(_attacker: Node) -> void:
+	stats.add_energy(10.0)
+	var fx := FX.get_for_scene(get_tree())
+	if fx:
+		fx.play_dodge_afterimage(global_position, visual.global_basis)
+	# The generic cue helper clamps intensity to 1.0.
+	var bus := get_node_or_null("/root/GameEvents")
+	if not bus:
+		bus = get_tree().get_first_node_in_group("arena_event_bus")
+	if bus and not bus.is_queued_for_deletion() and bus.has_signal("sfx_requested"):
+		bus.emit_signal("sfx_requested", "dodge_whoosh", global_position, 1.3)
+
+
 func _damaged(hit: Hit) -> void:
 	if hit.evaded:
 		return
@@ -333,7 +347,20 @@ func _landed(hit: Hit) -> void:
 
 func _matches(event: InputEvent, action: StringName, button: JoyButton, key: Key, mouse: MouseButton) -> bool:
 	if InputMap.has_action(action):
-		return event.is_action(action)
+		if event.is_action(action):
+			return true
+		# Imported keyboard bindings can carry a device ID that excludes
+		# the active keyboard. Still respect the configured dodge key.
+		if action == &"dodge" and event is InputEventKey:
+			for binding in InputMap.action_get_events(action):
+				if binding is InputEventKey:
+					if binding.is_match(event):
+						return true
+					# Some keyboards send logical Space without a scan code.
+					if event.keycode == KEY_SPACE and binding.physical_keycode == KEY_SPACE \
+							and binding.get_modifiers_mask() == event.get_modifiers_mask():
+						return true
+		return false
 	if event is InputEventJoypadButton:
 		return event.button_index == button
 	if event is InputEventKey:

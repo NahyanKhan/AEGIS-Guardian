@@ -32,6 +32,16 @@ signal block_changed(active: bool)
 signal damaged(hit: Hit)
 signal landed(hit: Hit)
 signal defeated
+signal perfect_dodge_triggered(attacker: Node)
+
+const PERFECT_WINDOW := 0.28
+const PERFECT_COOLDOWN_MS := 1200
+@export_range(0.1, 2.0, 0.01) var perfect_dodge_duration := 0.5
+var last_perfect_dodge_ms := -PERFECT_COOLDOWN_MS
+# The global clock has one owner during a perfect dodge. Hit-stop callbacks
+# can finish normally, but cannot change the clock during this interval.
+static var _slow_owner := 0
+var _slow_until_ms := 0
 signal surge_released(radius: float)
 signal feedback(at: Vector3, amount: float, kind: String)
 const REBOOT_TIME := 3.0
@@ -94,6 +104,7 @@ var _local_freezes := 0
 
 
 func _ready() -> void:
+	set_process(false)
 	if max_hp <= 0.0:
 		max_hp = 200.0 if get_parent().is_in_group("player") else 100.0
 	hp = max_hp
@@ -269,12 +280,61 @@ func _interrupt(seconds: float) -> void:
 	stun = maxf(stun, seconds) if seconds > 0.0 else 0.0
 
 
+func _try_perfect_dodge(hit: Hit) -> void:
+	if action != Action.DODGE or elapsed >= PERFECT_WINDOW or not hurtbox.is_invincible:
+		return
+	if not powers or not powers.is_neural_sense_active() or get_tree().paused:
+		return
+	var attacker := hit.attacker
+	if not is_instance_valid(attacker) or attacker == get_parent() or not attacker.is_inside_tree():
+		return
+	# Sparring Guard uses the enemy team without counting toward the wave cap.
+	if not attacker.is_in_group("enemies"):
+		var other := attacker.get_node_or_null("CombatComponent") as CombatComponent
+		if not other or not other.hitbox or other.hitbox.team != "enemy":
+			return
+	var now := Time.get_ticks_msec()
+	if _slow_owner != 0 or now - last_perfect_dodge_ms < PERFECT_COOLDOWN_MS:
+		return
+	last_perfect_dodge_ms = now
+	_slow_until_ms = now + roundi(perfect_dodge_duration * 1000)
+	_slow_owner = get_instance_id()
+	Engine.time_scale = 0.30
+	set_process(true)
+	stamina = minf(max_stamina, stamina + 15.0)
+	perfect_dodge_triggered.emit(attacker)
+
+
+func perfect_dodge_active() -> bool:
+	return _slow_owner == get_instance_id()
+
+
+func _process(_delta: float) -> void:
+	if Time.get_ticks_msec() >= _slow_until_ms:
+		_end_perfect_dodge()
+
+
+func _end_perfect_dodge() -> void:
+	if perfect_dodge_active():
+		_slow_owner = 0
+		set_process(false)
+		Engine.time_scale = 1.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_end_perfect_dodge()
+		if _local_freezes > 0:
+			Engine.time_scale = 1.0
+
+
 func _receive(hit: Hit) -> void:
 	if hp <= 0.0:
 		hit.evaded = true
 		hit.damage = 0.0
 		return
 	if hit.evaded:
+		_try_perfect_dodge(hit)
 		damaged.emit(hit)
 		return
 	if hurtbox.is_blocking:
@@ -319,27 +379,31 @@ func _contact(hit: Hit) -> void:
 
 
 func _hit_stop(duration: float) -> void:
+	if _slow_owner != 0 or get_tree().paused:
+		return
 	_freezes += 1
 	_local_freezes += 1
 	Engine.time_scale = 0.08
 	await get_tree().create_timer(duration, true, false, true).timeout
 	_local_freezes -= 1
 	_freezes -= 1
-	if _freezes == 0:
+	if _freezes == 0 and _slow_owner == 0:
 		Engine.time_scale = 1.0
 
 
 func _exit_tree() -> void:
+	_end_perfect_dodge()
 	freeze_left = 0.0
 	stun = 0.0
 	interrupt_immunity = 0.0
 	_freezes -= _local_freezes
 	_local_freezes = 0
-	if _freezes == 0 or surge:
+	if _slow_owner == 0 and (_freezes == 0 or surge):
 		Engine.time_scale = 1.0
 
 
 func start_reboot() -> void:
+	_end_perfect_dodge()
 	freeze_left = 0.0
 	interrupt_immunity = 0.0
 	_interrupt(0.0)
@@ -352,6 +416,7 @@ func start_reboot() -> void:
 
 
 func reset() -> void:
+	_end_perfect_dodge()
 	freeze_left = 0.0
 	reboot_left = 0.0
 	protection = 0.0

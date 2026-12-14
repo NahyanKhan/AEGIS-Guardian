@@ -61,6 +61,133 @@ var reboot_bar: ProgressBar
 var countdown: Label
 
 
+const Enemy := preload("res://game/enemies/EnemyBase.gd")
+const BADGES := {
+	"block": ["[■] BLOCK", Color("64edff")],
+	"dodge_back": ["[◄] EVADE", Color("ffca76")],
+	"heavy_punish": ["[▲] HEAVY", Color("ff9763")],
+	"guard_break": ["[✦] BREAK", Color("ff749c")],
+	"keep_distance": ["[↔] ZONE", Color("c7a2ff")],
+	"rush": ["[»] RUSH", Color("ff8eef")]
+}
+@export var neural_sense_range := 20.0
+@export_range(1, 8) var max_neural_sense_targets := 8
+const BADGE_CAP := 8
+var _badges: Array[Label] = []
+var _targets: Array[Enemy] = []
+var _points := PackedVector2Array()
+var _distances := PackedFloat64Array()
+var _sense_pill: Label
+var _tracked := 0
+
+
+func _build_sense() -> void:
+	_sense_pill = _label(network, "NEURAL SENSE ACTIVE", Rect2(145,9,171,26), 13, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_sense_pill.add_theme_stylebox_override("normal", _style(Color("10334a"), 12))
+	_sense_pill.hide()
+	_targets.resize(BADGE_CAP)
+	_points.resize(BADGE_CAP)
+	_distances.resize(BADGE_CAP)
+	var skin := _style(INK, 7)
+	skin.border_color = Color("6288a4")
+	skin.set_border_width_all(1)
+	for i in BADGE_CAP:
+		var badge := _label($NeuralSense, "", Rect2(0,0,108,28), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		badge.add_theme_stylebox_override("normal", skin)
+		badge.hide()
+		_badges.append(badge)
+
+
+func _sense_intent(enemy: Enemy) -> String:
+	var prediction := player.ai_link.get_enemy_predicted_intent(enemy.eid)
+	if not prediction.is_empty():
+		return prediction.intent
+	if enemy.pending in BADGES:
+		return enemy.pending
+	if enemy.intent in BADGES:
+		return enemy.intent
+	match enemy.state:
+		Enemy.State.BLOCK: return "block"
+		Enemy.State.DODGE: return "dodge_back"
+		Enemy.State.RETREAT: return "keep_distance"
+		Enemy.State.ATTACK: return "heavy_punish" if enemy.heavy else "rush"
+	var response := player.ai_link.get_top_predicted_intent()
+	return response if response in BADGES else "rush"
+
+
+func _update_sense(camera: Camera3D) -> void:
+	var active := vitals.visible and player.combat.hp > 0 and player.powers.is_neural_sense_active()
+	$DodgeTint.visible = vitals.visible and player.combat.perfect_dodge_active()
+	if not active and not _sense_pill.visible:
+		return
+	_sense_pill.visible = active
+	var previous := _tracked
+	_tracked = 0
+	if active and camera:
+		var limit := clampi(max_neural_sense_targets, 1, BADGE_CAP)
+		var screen := get_viewport().get_visible_rect()
+		for node in get_tree().get_nodes_in_group("enemies"):
+			if not node is Enemy or node.is_queued_for_deletion() or not node.is_node_ready():
+				continue
+			var enemy := node as Enemy
+			if enemy.hp <= 0 or enemy.state == Enemy.State.REBOOTING or not enemy.is_visible_in_tree():
+				continue
+			var dist := player.global_position.distance_squared_to(enemy.global_position)
+			if dist > neural_sense_range * neural_sense_range:
+				continue
+			var at := enemy.tag.global_position + Vector3.UP * 0.22
+			if camera.is_position_behind(at):
+				continue
+			var point := camera.unproject_position(at)
+			if not screen.has_point(point):
+				continue
+			# Insert into a fixed nearest-first list, dropping the farthest.
+			var slot := _tracked
+			while slot > 0 and dist < _distances[slot - 1]:
+				if slot < limit:
+					_targets[slot] = _targets[slot - 1]
+					_points[slot] = _points[slot - 1]
+					_distances[slot] = _distances[slot - 1]
+				slot -= 1
+			if slot < limit:
+				_targets[slot] = enemy
+				_points[slot] = point
+				_distances[slot] = dist
+				_tracked = mini(_tracked + 1, limit)
+		for i in _tracked:
+			var badge := _badges[i]
+			var info: Array = BADGES[_sense_intent(_targets[i])]
+			if badge.text != info[0]:
+				badge.text = info[0]
+				badge.add_theme_color_override("font_color", info[1])
+			badge.scale = layout.scale
+			var size_px := badge.size * badge.scale
+			var pos := _points[i] - size_px * Vector2(0.5, 1.0)
+			for j in range(i - 1, -1, -1):
+				var other := _badges[j].position
+				if absf(pos.x - other.x) < size_px.x and absf(pos.y - other.y) < size_px.y:
+					pos.y = other.y - size_px.y - 2
+			badge.position = pos.clamp(Vector2.ZERO, screen.size - size_px).round()
+			badge.show()
+	for i in range(_tracked, previous):
+		_badges[i].hide()
+		_targets[i] = null
+
+
+func neural_debug() -> String:
+	var text := "Neural Sense OFF"
+	if _sense_pill.visible:
+		text = "Neural Sense ON   /   %d tracked" % _tracked
+		for i in _tracked:
+			if is_instance_valid(_targets[i]):
+				text += ("\n" if i % 3 == 0 else "   ") + "%d %s" % [_targets[i].eid, _badges[i].text]
+	return text
+
+
+func _perfect_dodge(_attacker: Node) -> void:
+	show_toast("NEURAL PERFECT DODGE!")
+
+
 func _style(color: Color, radius := 3) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
@@ -178,6 +305,7 @@ func _ready() -> void:
 	connection = _label(network, "", Rect2(18,9,120,26), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	connection.add_theme_stylebox_override("normal", _style(Color("153448"), 12))
 	prediction = _label(network, "", Rect2(20,41,300,26), 15, TEXT)
+	_build_sense()
 	_callout = _panel("Callout", Vector2(0.5,1), Rect2(-219,-135,438,50), CYAN)
 	banner = _label(_callout, "", Rect2(0,0,438,50), 18, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_callout.hide()
@@ -282,10 +410,12 @@ func bind_player(body: Controller) -> void:
 	if is_instance_valid(player) and is_instance_valid(player.combat) and player.combat.surge_released.is_connected(_surge):
 		player.combat.surge_released.disconnect(_surge)
 		player.combat.feedback.disconnect(show_number)
+		player.combat.perfect_dodge_triggered.disconnect(_perfect_dodge)
 	player = body if is_instance_valid(body) and body.is_node_ready() and body.is_inside_tree() else null
 	if player:
 		player.combat.surge_released.connect(_surge)
 		player.combat.feedback.connect(show_number)
+		player.combat.perfect_dodge_triggered.connect(_perfect_dodge)
 		trail.value = player.combat.hp / player.combat.max_hp
 
 
@@ -351,6 +481,7 @@ func show_number(at: Vector3, amount: float, kind: String) -> void:
 
 func _update_feedback(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
+	_update_sense(camera)
 	var target := player.locked_target if vitals.visible else null
 	if camera and is_instance_valid(target) and target.is_inside_tree() and target.hp > 0:
 		var chest := target.global_position + Vector3.UP * 1.3
