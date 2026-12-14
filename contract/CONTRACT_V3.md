@@ -75,8 +75,8 @@ Describe opponents as cloud-chained. Never claim rivals lack an NPU. The uncle w
 >
 > Played on: Core Ultra 5 125H
 
-## Person B stubs
+## Person B loading and persistence
 
-Map filenames follow the map ID under `res://game/world/maps/`. The intro uses `res://game/cinematics/intro.tscn`. Set `LevelLoader.test_mode = true` to simulate transitions between registered IDs before scenes exist. Normal calls only log the request.
+Map filenames follow the map ID under `res://game/world/maps/`. The intro uses `res://game/cinematics/intro.tscn`. Call `LevelLoader.go_to(map_id, host_parent)` with a persistent host or omit the host to use the root LevelContainer. Missing maps leave the current map intact. Wait for `map_loaded` before starting gameplay. Register material or preview scene paths with `register_warmup_resources` or return them from the map's `get_warmup_resources()`. Preview scenes should be visual only because their ready callbacks run during warm-up.
 
-`Progress` uses save version 3. Loading an incompatible version resets progression. Unlocking a component emits `stamp_lit` when GameEvents provides the signal.
+`Progress` loads `user://aegis_v3_progress.json` at startup. Missing, invalid or incompatible saves reset progression in memory. Component unlocks and side completions autosave. Call `save_progress()` after changing other fields directly. Version 3 stores `stamps_lit` as component flags and `reward_chips` as a nonnegative integer. Unlocking a component emits `stamp_lit` when GameEvents provides the signal.
