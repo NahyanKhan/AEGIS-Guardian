@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://game/world/kit/circuit_tile.gdshader" id="1_shader"]
+
+[sub_resource type="ShaderMaterial" id="Circuit"]
+resource_local_to_scene = true
+shader = ExtResource("1_shader")
+shader_parameter/palette_id = 0
+shader_parameter/pattern_mode = 0
+shader_parameter/trace_scroll_speed = 0.0
+
+[sub_resource type="BoxMesh" id="Box"]
+size = Vector3(4, 3.2, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape"]
+size = Vector3(4, 3.2, 0.5)
+
+[node name="TileWall" type="StaticBody3D"]
+collision_layer = 1
+collision_mask = 1
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.6, 0)
+shape = SubResource("Shape")
+
+[node name="Surface" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.6, 0)
+cast_shadow = 0
+mesh = SubResource("Box")
+material_override = SubResource("Circuit")
