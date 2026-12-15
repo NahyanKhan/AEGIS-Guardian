@@ -5,6 +5,8 @@ const Powers := preload("res://game/autoload/PowerMode.gd")
 var powers: Powers
 var _swing_damage := 0.0
 var _burst_radius := 0.0
+var _guard_duration := 1.0
+var _stagger_scale := 1.0
 
 const Hit := preload("res://game/combat/HitData.gd")
 const Strike := preload("res://game/combat/Hitbox.gd")
@@ -135,7 +137,9 @@ func apply_upgrades(stats: Stats) -> void:
 	special_cost = stats.get_special_cost()
 	special_damage = _base[2] + stats.get_special_bonus_damage()
 	dodge_cooldown = maxf(0.44, _base[3] - stats.get_dodge_cooldown_reduction())
-	stamina_regen = _base[4] * stats.get_stamina_regen_multiplier()
+	stamina_regen = _base[4] * stats.get_total_stamina_regen_multiplier()
+	_guard_duration = stats.get_guard_duration()
+	_stagger_scale = stats.get_stagger_multiplier()
 
 
 func aim_at(direction: Vector3) -> void:
@@ -351,10 +355,10 @@ func _receive(hit: Hit) -> void:
 	if pulse and hp > 0.0 and not hit.blocked:
 		# Shared across every Imp. Immune pulses still damage but never refresh stagger.
 		if interrupt_immunity <= 0.0:
-			_interrupt(INTERRUPT_STUN)
+			_interrupt(INTERRUPT_STUN * _stagger_scale)
 			interrupt_immunity = INTERRUPT_STUN + INTERRUPT_GRACE
 	elif not hit.blocked or hit.guard_broken or hp <= 0.0:
-		_interrupt(0.7 if hit.guard_broken else 0.22)
+		_interrupt((0.7 if hit.guard_broken else 0.22) * _stagger_scale)
 	impulse = hit.direction * hit.knockback * (0.2 if hit.blocked else 1.0)
 	if surge:
 		feedback.emit(hurtbox.global_position + Vector3.UP * 1.5, hit.damage, "taken")
@@ -460,9 +464,9 @@ func tick(delta: float, moving: bool) -> void:
 	elapsed += delta
 	hold_block(_block_held)
 	if hurtbox.is_blocking:
-		stamina = maxf(0.0, stamina - block_drain * delta)
+		stamina = maxf(0.0, stamina - block_drain * delta / _guard_duration)
 		if stamina <= 0.0:
-			_interrupt(0.7)
+			_interrupt(0.7 * _stagger_scale)
 	else:
 		stamina = minf(max_stamina, stamina + stamina_regen * delta)
 	if action == Action.DODGE:

@@ -16,11 +16,102 @@ var data_shards: int = 0
 var upgrades := {}
 
 var hp: float = 200.0
-var max_hp: float = 200.0
+var max_hp: float = 200.0:
+	get: return max_hp + HP_PER_TIER * get_chip_tier("BATTERY")
+	set(value): max_hp = value - HP_PER_TIER * get_chip_tier("BATTERY")
 var energy: float = 0.0
-var max_energy: float = 100.0
+var max_energy: float = 100.0:
+	get: return max_energy + ENERGY_PER_TIER * get_chip_tier("ARC")
+	set(value): max_energy = value - ENERGY_PER_TIER * get_chip_tier("ARC")
 var points: int = 0
 var chips: Dictionary = {"CORE": 0, "ARC": 0, "AI_BOOST": 0, "BATTERY": 0, "SECURE": 0}
+
+
+const REWARD_CHIPS := ["cooling_fins", "dust_filter", "lean_memory", "battery_saver"]
+const HP_PER_TIER := 20.0
+const ENERGY_PER_TIER := 15.0
+signal chips_changed
+var unlocked_reward_chips: Dictionary = {}
+# Only the arena uses this override. Owned tiers, points and rewards stay intact.
+var chip_preview := -1
+
+
+func set_chip_preview(preset: int) -> void:
+	chip_preview = clampi(preset, -1, 2)
+	hp = minf(hp, max_hp)
+	energy = minf(energy, max_energy)
+	chips_changed.emit()
+
+
+func unlock_reward_chip(chip_id: String) -> bool:
+	if chip_id not in REWARD_CHIPS or unlocked_reward_chips.has(chip_id):
+		return false
+	unlocked_reward_chips[chip_id] = true
+	chips_changed.emit()
+	return true
+
+
+func revoke_reward_chip(chip_id: String) -> void:
+	if unlocked_reward_chips.erase(chip_id):
+		chips_changed.emit()
+
+
+func has_reward_chip(chip_id: String) -> bool:
+	if chip_preview >= 0:
+		return chip_preview > 0 and chip_id == "cooling_fins"
+	return unlocked_reward_chips.get(chip_id, false) == true
+
+
+func get_unlocked_reward_chips() -> Array[String]:
+	var result: Array[String] = []
+	for id in REWARD_CHIPS:
+		if has_reward_chip(id):
+			result.append(id)
+	return result
+
+
+func get_reward_chips() -> Array[String]:
+	return get_unlocked_reward_chips()
+
+
+func get_cpu_mode_heavy_bonus() -> float:
+	return 0.25 if get_chip_tier("CORE") == MAX_CHIP_TIER else 0.0
+
+
+func get_gpu_burst_radius_bonus() -> float:
+	return 2.0 if get_chip_tier("ARC") == MAX_CHIP_TIER else 0.0
+
+
+func get_npu_drain_multiplier() -> float:
+	return 1.0 - 0.15 * get_chip_tier("AI_BOOST")
+
+
+func get_neural_sense_max_targets() -> int:
+	return 2 if get_chip_tier("AI_BOOST") == MAX_CHIP_TIER else 1
+
+
+func get_block_duration_multiplier() -> float:
+	return 1.30 if has_reward_chip("dust_filter") else 1.0
+
+
+func get_energy_gain_multiplier() -> float:
+	return 1.20 if has_reward_chip("lean_memory") else 1.0
+
+
+func get_ooc_hp_regen_multiplier() -> float:
+	return 2.0 if has_reward_chip("battery_saver") else 1.0
+
+
+func get_hp_regen_rate() -> float:
+	return (1.0 + get_chip_tier("BATTERY")) * get_ooc_hp_regen_multiplier()
+
+
+func get_guard_duration() -> float:
+	return (1.0 + 0.15 * get_chip_tier("SECURE")) * get_block_duration_multiplier()
+
+
+func get_stagger_multiplier() -> float:
+	return 1.0 - 0.10 * get_chip_tier("SECURE")
 
 
 func _ready() -> void:
@@ -77,7 +168,7 @@ func purchase_upgrade(id: String) -> bool:
 
 
 func get_damage_multiplier() -> float:
-	return 1.0 + 0.25 * get_upgrade_level("weapons")
+	return (1.0 + 0.25 * get_upgrade_level("weapons")) * (1.0 + 0.10 * get_chip_tier("CORE"))
 
 
 func get_special_cost() -> float:
@@ -93,7 +184,11 @@ func get_dodge_cooldown_reduction() -> float:
 
 
 func get_stamina_regen_multiplier() -> float:
-	return 1.0 + 0.2 * get_upgrade_level("thrusters")
+	return 1.25 if has_reward_chip("cooling_fins") else 1.0
+
+
+func get_total_stamina_regen_multiplier() -> float:
+	return (1.0 + 0.2 * get_upgrade_level("thrusters")) * get_stamina_regen_multiplier()
 
 
 func set_hp(new_hp: float) -> void:
@@ -110,7 +205,9 @@ func add_energy(amount: float) -> void:
 
 
 func get_chip_tier(chip: String) -> int:
-	return int(chips.get(chip, 0))
+	if chip_preview >= 0:
+		return 3 if chip_preview == 2 and chip in ["CORE", "ARC", "AI_BOOST"] else 0
+	return clampi(int(chips.get(chip, 0)), 0, MAX_CHIP_TIER)
 
 
 func get_next_upgrade_cost(chip: String) -> int:
@@ -124,11 +221,14 @@ func get_next_upgrade_cost(chip: String) -> int:
 
 func buy_upgrade(chip: String) -> bool:
 	var cost: int = get_next_upgrade_cost(chip)
-	if cost < 0 or points < cost:
+	if chip_preview >= 0 or cost < 0 or points < cost:
 		return false
 	var tier: int = get_chip_tier(chip) + 1
 	points -= cost
 	chips[chip] = tier
+	if chip == "BATTERY" and hp > 0:
+		set_hp(hp + HP_PER_TIER)
+	chips_changed.emit()
 	if is_inside_tree():
 		var events := get_node_or_null("/root/GameEvents") as EventBus
 		if not events:
@@ -140,12 +240,16 @@ func buy_upgrade(chip: String) -> bool:
 
 
 func to_dict() -> Dictionary:
+	var saved_hp := max_hp + HP_PER_TIER * (int(chips["BATTERY"]) - get_chip_tier("BATTERY"))
+	var saved_energy := max_energy + ENERGY_PER_TIER * (int(chips["ARC"]) - get_chip_tier("ARC"))
 	return {
+		"chip_caps_included": true,
+		"reward_chips": unlocked_reward_chips.duplicate(),
 		"version": SAVE_VERSION,
-		"hp": hp,
-		"max_hp": max_hp,
-		"energy": energy,
-		"max_energy": max_energy,
+		"hp": minf(hp, saved_hp),
+		"max_hp": saved_hp,
+		"energy": minf(energy, saved_energy),
+		"max_energy": saved_energy,
 		"points": points,
 		"chips": chips.duplicate(true),
 		"data_shards": data_shards,
@@ -157,6 +261,18 @@ func from_dict(d: Dictionary) -> void:
 	if not _valid_save(d):
 		reset_defaults()
 		return
+	chip_preview = -1
+	unlocked_reward_chips = {}
+	var rewards = d.get("reward_chips", {})
+	if rewards is Dictionary:
+		for id in REWARD_CHIPS:
+			if rewards.get(id, false) == true:
+				unlocked_reward_chips[id] = true
+	# Legacy maxima predate chip effects. New saves already include the bonuses.
+	chips = {}
+	if d.get("chip_caps_included", false) == true:
+		for chip in VALID_CHIPS:
+			chips[chip] = int(d.chips[chip])
 	hp = float(d["hp"])
 	max_hp = float(d["max_hp"])
 	energy = float(d["energy"])
@@ -166,11 +282,9 @@ func from_dict(d: Dictionary) -> void:
 	upgrades = {}
 	for id in d.get("upgrades", {}):
 		upgrades[id] = int(d.upgrades[id])
+	for chip in VALID_CHIPS:
+		chips[chip] = int(d.chips[chip])
 	data_shards_changed.emit(data_shards)
-	var saved_chips: Dictionary = d["chips"]
-	chips = {}
-	for chip: String in VALID_CHIPS:
-		chips[chip] = int(saved_chips[chip])
 	progression_restored.emit()
 
 
@@ -187,6 +301,9 @@ func reset_for_mission(keep_upgrades: bool = true) -> void:
 
 
 func reset_defaults() -> void:
+	chip_preview = -1
+	unlocked_reward_chips.clear()
+	chips = {}
 	data_shards = 0
 	upgrades.clear()
 	data_shards_changed.emit(0)
@@ -195,7 +312,6 @@ func reset_defaults() -> void:
 	energy = 0.0
 	max_energy = 100.0
 	points = 0
-	chips = {}
 	for chip: String in VALID_CHIPS:
 		chips[chip] = 0
 	progression_restored.emit()

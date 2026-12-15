@@ -19,6 +19,7 @@ const Enemy := preload("res://game/enemies/EnemyBase.gd")
 const Boss := preload("res://game/enemies/BossBase.gd")
 var locked_target: Enemy
 var _dodge_forward := Vector3.ZERO
+var _regen_delay := 0.0
 var _kit: UpgradeKit
 
 @export var move_speed: float = 7.5
@@ -101,6 +102,7 @@ func _ready() -> void:
 	refresh_unlocks()
 	_kit = UpgradeKit.new($VisualRoot/Armor)
 	stats.progression_restored.connect(_sync_upgrades)
+	stats.chips_changed.connect(_sync_upgrades)
 	stats.upgrade_purchased.connect(_upgraded)
 	_sync_upgrades()
 	ai_link = get_node_or_null("/root/AILink") as Link
@@ -308,7 +310,7 @@ func _release_surge(radius: float) -> void:
 
 
 func _perfect_dodge(_attacker: Node) -> void:
-	stats.add_energy(10.0)
+	stats.add_energy(10.0 * stats.get_energy_gain_multiplier())
 	var fx := FX.get_for_scene(get_tree())
 	if fx:
 		fx.play_dodge_afterimage(global_position, visual.global_basis)
@@ -320,9 +322,21 @@ func _perfect_dodge(_attacker: Node) -> void:
 		bus.emit_signal("sfx_requested", "dodge_whoosh", global_position, 1.3)
 
 
+func _regenerate(delta: float, in_combat: bool) -> void:
+	if in_combat:
+		_regen_delay = 4.0
+		return
+	var active_time := maxf(0.0, delta - _regen_delay)
+	_regen_delay = maxf(0.0, _regen_delay - delta)
+	if active_time > 0 and combat.hp > 0 and combat.hp < combat.max_hp:
+		stats.set_hp(combat.hp + stats.get_hp_regen_rate() * active_time)
+		combat.hp = stats.hp
+
+
 func _damaged(hit: Hit) -> void:
 	if hit.evaded:
 		return
+	_regen_delay = 4.0
 	stats.set_hp(combat.hp)
 	pivot.add_trauma(0.75 if not hit.blocked else 0.3)
 	if not hit.blocked or hit.guard_broken:
@@ -336,12 +350,12 @@ func guardian_sync() -> void:
 	stats.set_hp(combat.hp + healed)
 	combat.hp = stats.hp
 	combat.feedback.emit(global_position + Vector3.UP * 1.7, healed, "heal")
-	stats.add_energy(20.0)
+	stats.add_energy(20.0 * stats.get_energy_gain_multiplier())
 
 
 func _landed(hit: Hit) -> void:
 	if not hit.evaded:
-		stats.add_energy(heavy_energy if hit.heavy else light_energy)
+		stats.add_energy((heavy_energy if hit.heavy else light_energy) * stats.get_energy_gain_multiplier())
 		pivot.add_trauma(0.85 if hit.heavy else 0.5)
 
 
@@ -475,7 +489,9 @@ func _physics_process(delta: float) -> void:
 		_poll_progress = 0.25
 		if powers.available() != _unlocks:
 			refresh_unlocks()
-	powers.tick_combat(delta, get_tree().has_group("enemies") or combat.action != Combat.Action.IDLE)
+	var in_combat := get_tree().has_group("enemies") or combat.action != Combat.Action.IDLE
+	powers.tick_combat(delta, in_combat)
+	_regenerate(delta, in_combat)
 	combat.tick(delta, not axes.is_zero_approx())
 	if combat.hp <= 0.0 or combat.hurtbox.is_blocking or not get_tree().has_group("enemies"):
 		_combat_quiet = 0.0

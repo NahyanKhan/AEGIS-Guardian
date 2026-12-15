@@ -257,6 +257,8 @@ func _reload_arena() -> void:
 
 
 func _leave_power_test() -> void:
+	if is_instance_valid(player.stats):
+		player.stats.chip_preview = -1
 	var powers := player.powers
 	if is_instance_valid(powers) and powers.get_parent() != player:
 		powers.allow_overdrive_in_test = false
@@ -760,11 +762,26 @@ func _hud_answer(question: String, answer: String) -> void:
 		$CombatHUD.toast("ANSWER RECEIVED   /   " + answer)
 
 
+func _cycle_chips(restore: bool) -> void:
+	var stats := player.stats
+	var preset := (maxi(0, stats.chip_preview) + 1) % 3
+	stats.set_chip_preview(-1 if restore else preset)
+	match stats.chip_preview:
+		-1: $CombatHUD.toast("OWNED CHIPS RESTORED")
+		0: $CombatHUD.toast("BASE   /   NO CHIPS")
+		1: $CombatHUD.toast("COOLING FINS   /   +25% STAMINA REGEN")
+		2: $CombatHUD.toast("CORE + ARC + AI BOOST   /   T3   •   COOLING FINS")
+
+
 func _input(event: InputEvent) -> void:
 	if $CombatHUD/Prompt.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_F11, KEY_SCROLLLOCK:
+				_cycle_chips(event.shift_pressed)
+				get_viewport().set_input_as_handled()
+				return
 			KEY_F9, KEY_QUOTELEFT:
 				_toggle_showcase()
 				get_viewport().set_input_as_handled()
@@ -877,6 +894,13 @@ func _process(delta: float) -> void:
 	readout.text += "\nBlock %s   Dodge %s   Cooldown %.2fs" % [
 		"ON" if c.hurtbox.is_blocking else "OFF", "INVULNERABLE" if c.action == c.Action.DODGE else "OFF", c.cooldown]
 	readout.text += "\nLast hit   " + _last_hit
+	var stats := player.stats
+	readout.text += "\n[F11] Chip preset   [Shift+F11] Restore owned"
+	readout.text += "\n" + ("OWNED" if stats.chip_preview < 0 else "PREVIEW %d" % stats.chip_preview)
+	for id in stats.VALID_CHIPS:
+		readout.text += "  %s %d" % [id.replace("_", " "), stats.get_chip_tier(id)]
+	var rewards := stats.get_unlocked_reward_chips()
+	readout.text += "\nRewards   " + ("NONE" if rewards.is_empty() else ", ".join(rewards).replace("_"," ").to_upper())
 	readout.text += "\n" + $CombatHUD.neural_debug()
 	var last := c.last_perfect_dodge_ms
 	readout.text += "\nPerfect Dodge   " + ("—" if last < 0 else "%.1fs ago" % ((Time.get_ticks_msec() - last) * 0.001))

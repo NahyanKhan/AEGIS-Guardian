@@ -51,7 +51,18 @@ func is_neural_sense_active() -> bool:
 
 
 func get_heavy_damage_multiplier() -> float:
-	return Config.HEAVY_MULT if is_mode_active("cpu") else 1.0
+	var bonus := stats.get_cpu_mode_heavy_bonus() if is_instance_valid(stats) else 0.0
+	return Config.HEAVY_MULT + bonus if is_mode_active("cpu") else 1.0
+
+
+func get_empowered_strike_cost() -> float:
+	return 8.0 if is_instance_valid(stats) and stats.get_chip_tier("CORE") == 3 else Config.CPU_COST
+
+
+func get_neural_sense_max_targets() -> int:
+	if overdrive_active:
+		return 8
+	return stats.get_neural_sense_max_targets() if is_instance_valid(stats) else 1
 
 
 func get_max_light_combo() -> int:
@@ -59,7 +70,8 @@ func get_max_light_combo() -> int:
 
 
 func get_special_radius_override(base_radius: float) -> float:
-	return Config.GPU_RADIUS + arc_radius_bonus if is_mode_active("gpu") else base_radius
+	var bonus := stats.get_gpu_burst_radius_bonus() if is_instance_valid(stats) else 0.0
+	return Config.GPU_RADIUS + arc_radius_bonus + bonus if is_mode_active("gpu") else base_radius
 
 
 func get_mode_color(mode: String = "") -> Color:
@@ -75,9 +87,10 @@ func special_cost(base: float) -> float:
 func empower_strike() -> bool:
 	if overdrive_active:
 		return true
-	if current != "cpu" or not stats or stats.energy < Config.CPU_COST:
+	var cost := get_empowered_strike_cost()
+	if current != "cpu" or not stats or stats.energy < cost:
 		return false
-	stats.add_energy(-Config.CPU_COST)
+	stats.add_energy(-cost)
 	return true
 
 
@@ -85,7 +98,7 @@ func tick_combat(delta: float, in_combat: bool) -> void:
 	if current != "npu" or overdrive_active or not stats:
 		return
 	if in_combat:
-		stats.add_energy(-Config.NPU_DRAIN * delta)
+		stats.add_energy(-Config.NPU_DRAIN * stats.get_npu_drain_multiplier() * delta)
 	if stats.energy <= 0.000001:
 		stats.add_energy(-stats.energy)
 		set_mode("none")

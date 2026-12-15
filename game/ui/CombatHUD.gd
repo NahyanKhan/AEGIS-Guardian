@@ -227,7 +227,7 @@ func _update_sense(camera: Camera3D) -> void:
 	var previous := _tracked
 	_tracked = 0
 	if active and camera:
-		var limit := clampi(max_neural_sense_targets, 1, BADGE_CAP)
+		var limit := mini(clampi(max_neural_sense_targets, 1, BADGE_CAP), player.powers.get_neural_sense_max_targets())
 		var screen := get_viewport().get_visible_rect()
 		for node in get_tree().get_nodes_in_group("enemies"):
 			if not node is Enemy or node.is_queued_for_deletion() or not node.is_node_ready():
