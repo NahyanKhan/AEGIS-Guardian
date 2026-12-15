@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1_def"]
+[ext_resource type="PackedScene" path="res://game/enemies/BossOrchard.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_def")
+id = "boss_orchard"
+display_name = "Orchard — Cyber-Valkyrie"
+role = "boss"
+scene = ExtResource("2_scene")
+model_path = "res://game/characters/assets/models/Stan.gltf"
+visual_scale = 1.35
+faction_id = "orchard"
+primary_color = Color(0.8941176, 0.9137255, 0.9333333, 1)
+accent_color = Color(0.8980392, 0.9490196, 1, 1)
+max_hp = 300.0
+move_speed = 5.8
+attack_damage = 18.0
+heavy_damage = 20.0
+telegraph_time = 0.40
+rear_damage_mult = 1.0
+default_adaptivity = 0.25
+shard_reward = 120
+abilities = PackedStringArray("Dash-Strike", "Guard Break", "Spinning Slash", "Counter Slash", "Phantom Blink-Slash")
+boss_phase_thresholds = PackedFloat32Array(0.5)
+extra_params = {
+"reach": 8,
+"heavy_moves": ["Guard Break"],
+"special_interval": 6.5,
+"telegraph_color": Color(0.78, 0.94, 1, 1)
+}

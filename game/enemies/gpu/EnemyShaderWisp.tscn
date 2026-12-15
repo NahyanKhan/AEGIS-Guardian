@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/gpu/EnemyShaderWisp.gd" id="2"]
+
+[node name="EnemyShaderWisp" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "shader_wisp"
+max_hp = 50.0
+speed = 5.6
+size_factor = 0.85
+reach = 4.2
+damage = 8.0
+windup = 0.5
+faction = "overmind"

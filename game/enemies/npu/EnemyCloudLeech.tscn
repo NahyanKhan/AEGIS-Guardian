@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/npu/EnemyCloudLeech.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Stan.gltf" id="3"]
+
+[node name="EnemyCloudLeech" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "cloud_leech"
+max_hp = 55.0
+speed = 6.4
+size_factor = 0.95
+reach = 1.8
+damage = 7.0
+windup = 0.4
+adaptivity = 0.9
+faction = "overmind"
+model = ExtResource("3")

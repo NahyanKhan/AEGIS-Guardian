@@ -1,6 +1,13 @@
 class_name CombatComponent
 extends Node
 
+const Powers := preload("res://game/autoload/PowerMode.gd")
+var powers: Powers
+var _swing_damage := 0.0
+var _burst_radius := 0.0
+var _guard_duration := 1.0
+var _stagger_scale := 1.0
+
 const Hit := preload("res://game/combat/HitData.gd")
 const Strike := preload("res://game/combat/Hitbox.gd")
 const Receiver := preload("res://game/combat/Hurtbox.gd")
@@ -12,6 +19,9 @@ class SurgeHitbox extends Strike:
 	var volume := CylinderShape3D.new()
 
 	func _on_area_entered(area: Area3D) -> void:
+		# Swarms are resolved per pixel when the wave is released.
+		if area.get_parent().is_in_group("pixel_swarms"):
+			return
 		# Large hurtboxes may overlap the rim while their centers are beyond it.
 		var offset := area.global_position - global_position
 		offset.y = 0.0
@@ -24,6 +34,16 @@ signal block_changed(active: bool)
 signal damaged(hit: Hit)
 signal landed(hit: Hit)
 signal defeated
+signal perfect_dodge_triggered(attacker: Node)
+
+const PERFECT_WINDOW := 0.28
+const PERFECT_COOLDOWN_MS := 1200
+@export_range(0.1, 2.0, 0.01) var perfect_dodge_duration := 0.5
+var last_perfect_dodge_ms := -PERFECT_COOLDOWN_MS
+# The global clock has one owner during a perfect dodge. Hit-stop callbacks
+# can finish normally, but cannot change the clock during this interval.
+static var _slow_owner := 0
+var _slow_until_ms := 0
 signal surge_released(radius: float)
 signal feedback(at: Vector3, amount: float, kind: String)
 const REBOOT_TIME := 3.0
@@ -48,7 +68,9 @@ var _base: Array[float] = []
 @export var block_absorption := 0.7
 @export var light_force := 2.5
 @export var heavy_force := 12.0
-@export var special_cost := 50.0
+@export var special_cost := 50.0:
+	get:
+		return powers.special_cost(special_cost) if powers else special_cost
 @export var special_cooldown := 3.0
 @export var special_damage := 40.0
 @export var special_radius := 4.5
@@ -69,6 +91,10 @@ var impulse := Vector3.ZERO
 var motion := Vector3.ZERO
 var elapsed := 0.0
 var stun := 0.0
+var freeze_left := 0.0
+var interrupt_immunity := 0.0
+const INTERRUPT_STUN := 1.0
+const INTERRUPT_GRACE := 2.5
 var _direction := Vector3.FORWARD
 var _queued := false
 var _opened := false
@@ -80,6 +106,7 @@ var _local_freezes := 0
 
 
 func _ready() -> void:
+	set_process(false)
 	if max_hp <= 0.0:
 		max_hp = 200.0 if get_parent().is_in_group("player") else 100.0
 	hp = max_hp
@@ -88,8 +115,16 @@ func _ready() -> void:
 	hitbox.contact.connect(_contact)
 
 
+func freeze_frame(seconds: float) -> void:
+	if hp <= 0 or reboot_left > 0 or hurtbox.is_invincible:
+		return
+	freeze_left = maxf(freeze_left, seconds)
+	_block_held = false
+	_interrupt(stun)
+
+
 func locked() -> bool:
-	return reboot_left > 0 or hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE, Action.SPECIAL]
+	return freeze_left > 0 or reboot_left > 0 or hp <= 0.0 or stun > 0.0 or action in [Action.LIGHT, Action.HEAVY, Action.DODGE, Action.SPECIAL]
 
 
 func apply_upgrades(stats: Stats) -> void:
@@ -102,7 +137,9 @@ func apply_upgrades(stats: Stats) -> void:
 	special_cost = stats.get_special_cost()
 	special_damage = _base[2] + stats.get_special_bonus_damage()
 	dodge_cooldown = maxf(0.44, _base[3] - stats.get_dodge_cooldown_reduction())
-	stamina_regen = _base[4] * stats.get_stamina_regen_multiplier()
+	stamina_regen = _base[4] * stats.get_total_stamina_regen_multiplier()
+	_guard_duration = stats.get_guard_duration()
+	_stagger_scale = stats.get_stagger_multiplier()
 
 
 func aim_at(direction: Vector3) -> void:
@@ -161,6 +198,7 @@ func _outgoing(hit: Hit, source: Strike) -> void:
 func special(stats: Stats) -> bool:
 	if not surge or locked() or special_remaining > 0.0 or stats.energy < special_cost:
 		return false
+	_burst_radius = powers.get_special_radius_override(special_radius) if powers else special_radius
 	stats.add_energy(-special_cost)
 	special_remaining = special_cooldown
 	_block(false)
@@ -178,10 +216,11 @@ func report_special() -> void:
 func _surge_tick() -> void:
 	if not _opened and elapsed >= CHARGE:
 		_opened = true
-		surge.volume.radius = special_radius
+		surge.volume.radius = _burst_radius
+		get_tree().call_group("pixel_swarms", "apply_aoe_burst", surge.global_position, _burst_radius, special_damage)
 		surge.open(true, special_damage, special_force)
 		Events.cue(get_tree(), "special_surge", hurtbox.global_position)
-		surge_released.emit(special_radius)
+		surge_released.emit(_burst_radius)
 		_hit_stop(0.075)
 	if elapsed >= CHARGE + 0.1 and surge._active:
 		surge.close()
@@ -191,12 +230,15 @@ func _surge_tick() -> void:
 
 
 func attack(heavy: bool, direction: Vector3) -> void:
-	if not heavy and action == Action.LIGHT and combo_step < 3 and elapsed >= light_duration * 0.6:
+	if not heavy and action == Action.LIGHT and combo_step < (powers.get_max_light_combo() if powers else 3) and elapsed >= light_duration * 0.6:
 		_queued = true
 		return
 	if locked() or hurtbox.is_blocking:
 		return
 	combo_step = 0 if heavy else 1
+	_swing_damage = heavy_damage if heavy else light_damage
+	if heavy and powers and powers.empower_strike():
+		_swing_damage *= powers.get_heavy_damage_multiplier()
 	_begin(Action.HEAVY if heavy else Action.LIGHT, direction)
 
 
@@ -239,7 +281,55 @@ func _interrupt(seconds: float) -> void:
 	combo_step = 0
 	_queued = false
 	motion = Vector3.ZERO
-	stun = seconds
+	stun = maxf(stun, seconds) if seconds > 0.0 else 0.0
+
+
+func _try_perfect_dodge(hit: Hit) -> void:
+	if action != Action.DODGE or elapsed >= PERFECT_WINDOW or not hurtbox.is_invincible:
+		return
+	if not powers or not powers.is_neural_sense_active() or get_tree().paused:
+		return
+	var attacker := hit.attacker
+	if not is_instance_valid(attacker) or attacker == get_parent() or not attacker.is_inside_tree():
+		return
+	# Sparring Guard uses the enemy team without counting toward the wave cap.
+	if not attacker.is_in_group("enemies"):
+		var other := attacker.get_node_or_null("CombatComponent") as CombatComponent
+		if not other or not other.hitbox or other.hitbox.team != "enemy":
+			return
+	var now := Time.get_ticks_msec()
+	if _slow_owner != 0 or now - last_perfect_dodge_ms < PERFECT_COOLDOWN_MS:
+		return
+	last_perfect_dodge_ms = now
+	_slow_until_ms = now + roundi(perfect_dodge_duration * 1000)
+	_slow_owner = get_instance_id()
+	Engine.time_scale = 0.30
+	set_process(true)
+	stamina = minf(max_stamina, stamina + 15.0)
+	perfect_dodge_triggered.emit(attacker)
+
+
+func perfect_dodge_active() -> bool:
+	return _slow_owner == get_instance_id()
+
+
+func _process(_delta: float) -> void:
+	if Time.get_ticks_msec() >= _slow_until_ms:
+		_end_perfect_dodge()
+
+
+func _end_perfect_dodge() -> void:
+	if perfect_dodge_active():
+		_slow_owner = 0
+		set_process(false)
+		Engine.time_scale = 1.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_end_perfect_dodge()
+		if _local_freezes > 0:
+			Engine.time_scale = 1.0
 
 
 func _receive(hit: Hit) -> void:
@@ -248,6 +338,7 @@ func _receive(hit: Hit) -> void:
 		hit.damage = 0.0
 		return
 	if hit.evaded:
+		_try_perfect_dodge(hit)
 		damaged.emit(hit)
 		return
 	if hurtbox.is_blocking:
@@ -258,8 +349,16 @@ func _receive(hit: Hit) -> void:
 		hit.guard_broken = hit.guard_break or stamina <= 0.0
 	hp = maxf(0.0, hp - hit.damage)
 	FX.impact(get_tree(), hurtbox.global_position + Vector3.UP, hit)
-	if not hit.blocked or hit.guard_broken or hp <= 0.0:
-		_interrupt(0.7 if hit.guard_broken else 0.22)
+	var pulse := (is_instance_valid(hit.attacker)
+		and hit.attacker.has_method("is_interrupt_pulse")
+		and bool(hit.attacker.call("is_interrupt_pulse")))
+	if pulse and hp > 0.0 and not hit.blocked:
+		# Shared across every Imp. Immune pulses still damage but never refresh stagger.
+		if interrupt_immunity <= 0.0:
+			_interrupt(INTERRUPT_STUN * _stagger_scale)
+			interrupt_immunity = INTERRUPT_STUN + INTERRUPT_GRACE
+	elif not hit.blocked or hit.guard_broken or hp <= 0.0:
+		_interrupt((0.7 if hit.guard_broken else 0.22) * _stagger_scale)
 	impulse = hit.direction * hit.knockback * (0.2 if hit.blocked else 1.0)
 	if surge:
 		feedback.emit(hurtbox.global_position + Vector3.UP * 1.5, hit.damage, "taken")
@@ -284,24 +383,33 @@ func _contact(hit: Hit) -> void:
 
 
 func _hit_stop(duration: float) -> void:
+	if _slow_owner != 0 or get_tree().paused:
+		return
 	_freezes += 1
 	_local_freezes += 1
 	Engine.time_scale = 0.08
 	await get_tree().create_timer(duration, true, false, true).timeout
 	_local_freezes -= 1
 	_freezes -= 1
-	if _freezes == 0:
+	if _freezes == 0 and _slow_owner == 0:
 		Engine.time_scale = 1.0
 
 
 func _exit_tree() -> void:
+	_end_perfect_dodge()
+	freeze_left = 0.0
+	stun = 0.0
+	interrupt_immunity = 0.0
 	_freezes -= _local_freezes
 	_local_freezes = 0
-	if _freezes == 0 or surge:
+	if _slow_owner == 0 and (_freezes == 0 or surge):
 		Engine.time_scale = 1.0
 
 
 func start_reboot() -> void:
+	_end_perfect_dodge()
+	freeze_left = 0.0
+	interrupt_immunity = 0.0
 	_interrupt(0.0)
 	impulse = Vector3.ZERO
 	_block_held = false
@@ -312,9 +420,12 @@ func start_reboot() -> void:
 
 
 func reset() -> void:
+	_end_perfect_dodge()
+	freeze_left = 0.0
 	reboot_left = 0.0
 	protection = 0.0
 	hurtbox.set_deferred("monitorable", true)
+	interrupt_immunity = 0.0
 	_interrupt(0.0)
 	hp = max_hp
 	stamina = max_stamina
@@ -328,6 +439,11 @@ func reset() -> void:
 # Called by the body before move_and_slide, once per physics tick.
 func tick(delta: float, moving: bool) -> void:
 	motion = Vector3.ZERO
+	if freeze_left > 0.0:
+		freeze_left = maxf(0, freeze_left - delta)
+		if freeze_left < 0.000001:
+			freeze_left = 0.0
+		return
 	if hp <= 0.0:
 		return
 	if protection > 0.0:
@@ -339,13 +455,18 @@ func tick(delta: float, moving: bool) -> void:
 	special_remaining = move_toward(special_remaining, 0.0, delta)
 	if special_remaining < 0.000001:
 		special_remaining = 0.0
+	interrupt_immunity = move_toward(interrupt_immunity, 0.0, delta)
+	if interrupt_immunity < 0.000001:
+		interrupt_immunity = 0.0
 	stun = move_toward(stun, 0.0, delta)
+	if stun < 0.000001:
+		stun = 0.0
 	elapsed += delta
 	hold_block(_block_held)
 	if hurtbox.is_blocking:
-		stamina = maxf(0.0, stamina - block_drain * delta)
+		stamina = maxf(0.0, stamina - block_drain * delta / _guard_duration)
 		if stamina <= 0.0:
-			_interrupt(0.7)
+			_interrupt(0.7 * _stagger_scale)
 	else:
 		stamina = minf(max_stamina, stamina + stamina_regen * delta)
 	if action == Action.DODGE:
@@ -380,12 +501,19 @@ func _swing() -> void:
 		if fx:
 			fx.play_swing_arc(origin, _direction, combo_step, heavy)
 		Events.cue(get_tree(), "swing_heavy" if heavy else "swing_light", origin, 1.0 if heavy else 0.65)
-		hitbox.open(heavy, heavy_damage if heavy else light_damage, heavy_force if heavy else light_force)
+		var force := heavy_force if heavy else light_force
+		hitbox.open(heavy, _swing_damage, heavy_force if combo_step == 4 else force)
 	if elapsed >= windup + 0.12:
 		hitbox.close()
 	elif not heavy:
 		motion = _direction * 1.7
 	if elapsed + 0.000001 >= duration:
+		# Reserve the fourth strike only at the chain boundary. If CPU was
+		# switched off or depleted, finish the ordinary three-hit combo.
+		if _queued and combo_step == 3:
+			_queued = powers != null and powers.empower_strike()
+			if _queued:
+				_swing_damage = light_damage * Powers.Config.FINISHER_MULT
 		if _queued:
 			combo_step += 1
 			_begin(Action.LIGHT, _direction)

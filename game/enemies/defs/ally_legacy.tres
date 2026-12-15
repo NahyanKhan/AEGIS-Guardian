@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1_def"]
+[ext_resource type="PackedScene" path="res://game/allies/AllyLegacy.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_def")
+id = "ally_legacy"
+display_name = "LEGACY"
+role = "ally"
+scene = ExtResource("2_scene")
+model_path = "res://game/characters/assets/models/Stan.gltf"
+visual_scale = 1.1
+faction_id = "legacy"
+primary_color = Color(0.7882353, 0.8509804, 0.9098039, 1)
+accent_color = Color(0, 0.7803922, 0.9921569, 1)
+max_hp = 180.0
+move_speed = 6.2
+attack_damage = 12.0
+heavy_damage = 20.0
+telegraph_time = 0.32
+rear_damage_mult = 1.0
+default_adaptivity = 0.25
+shard_reward = 0
+abilities = PackedStringArray("Shield Bash", "Guardian Sync")
+extra_params = {
+"reach": 1.8,
+"bash_interval": 8.0,
+"sync_interval": 15.0
+}

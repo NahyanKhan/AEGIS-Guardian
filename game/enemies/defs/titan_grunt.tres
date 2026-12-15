@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1_def"]
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyTitanGrunt.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_def")
+id = "titan_grunt"
+display_name = "Titan Grunt"
+role = "heavy"
+scene = ExtResource("2_scene")
+model_path = "res://game/characters/assets/models/George.gltf"
+visual_scale = 1.25
+faction_id = "titan"
+primary_color = Color(0.3137255, 0.3490196, 0.3254902, 1)
+accent_color = Color(0.4627451, 0.7254902, 0, 1)
+max_hp = 120.0
+move_speed = 3.2
+attack_damage = 22.0
+heavy_damage = 22.0
+telegraph_time = 0.65
+rear_damage_mult = 1.5
+default_adaptivity = 0.25
+shard_reward = 40
+abilities = PackedStringArray("Ground Slam")
+extra_params = {
+"reach": 3.2
+}

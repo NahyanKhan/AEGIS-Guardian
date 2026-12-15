@@ -17,6 +17,14 @@ var _second := false
 var _reboot_left := 0.0
 
 
+func apply_enemy_def(def: EnemyDefinition, params: Dictionary = {}) -> void:
+	super(def, params)
+	if not def:
+		return
+	bash_interval = float(def.extra_params.get("bash_interval", bash_interval))
+	sync_interval = float(def.extra_params.get("sync_interval", sync_interval))
+
+
 func _ready() -> void:
 	super()
 	_equip()
@@ -94,7 +102,7 @@ func _decide(dist: float, toward: Vector3, _delta: float) -> void:
 			bashing = true
 			_second = false
 			bash_wait = bash_interval
-			strike_damage = 20.0
+			strike_damage = enemy_def.heavy_damage if enemy_def else 20.0
 			$Hitbox/Shape.set_deferred("shape",_shield)
 			_armor.flare(0.5)
 		elif offset.length() > reach:

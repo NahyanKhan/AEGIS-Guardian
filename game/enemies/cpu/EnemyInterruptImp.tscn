@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/cpu/EnemyInterruptImp.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Stan.gltf" id="3"]
+
+[node name="EnemyInterruptImp" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "interrupt_imp"
+max_hp = 45.0
+speed = 5.8
+size_factor = 0.9
+reach = 1.8
+damage = 8.0
+windup = 0.45
+faction = "aegis"
+model = ExtResource("3")

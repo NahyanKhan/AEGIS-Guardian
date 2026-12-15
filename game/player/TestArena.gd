@@ -3,6 +3,8 @@ extends Node3D
 # The standalone arena can use a scene-local PlayerState. Only serialized values cross reloads.
 static var _reload_save := {}
 
+const Lanes := preload("res://game/enemies/cpu/LaneMarkerHelper.gd")
+var _cpu_lanes: Node3D
 const PLAYER := preload("res://Player.tscn")
 const Animator := preload("res://game/characters/CharacterAnimator.gd")
 const Materials := preload("res://game/characters/FactionMaterials.gd")
@@ -32,6 +34,14 @@ var _last_hit := "—"
 @onready var readout: Label = $Debug/Readout
 
 var player: Controller
+var _saved_unlocks: Array[String] = []
+var _saved_mode := "none"
+var _saved_final := false
+var _showdown: Node3D
+const FinalMarkers := preload("res://game/enemies/final/FinalMarkerHelper.gd")
+const PRIME_SECONDS := 4.0
+var _prime_left := 0.0
+@onready var _power_hint: Label = $CombatHUD/Layout/Hint
 var input_mode := "Keyboard/Mouse"
 
 
@@ -46,7 +56,13 @@ func _ready() -> void:
 		add_child(bus)
 		bus.add_to_group("arena_event_bus")
 	player = PLAYER.instantiate() as Controller
+	player.arena_controls = true
 	add_child(player)
+	_saved_unlocks = player.powers.debug_unlocked_modes.duplicate()
+	_saved_mode = player.powers.current
+	_saved_final = player.powers.is_final_level_context
+	player.powers.allow_overdrive_in_test = true
+	player.tree_exiting.connect(_leave_power_test)
 	player.global_transform = $Markers/spawn_player.global_transform
 	if not _reload_save.is_empty():
 		player.stats.from_dict(_reload_save)
@@ -54,6 +70,8 @@ func _ready() -> void:
 		player.stats.reset_for_mission()
 	$UpgradeOverlay.reload_requested.connect(_reload_arena, CONNECT_DEFERRED)
 	$CombatHUD.bind_player(player)
+	$CombatHUD.typed_prompt_submitted.connect(_hud_answer)
+	_power_hint.offset_left = -680.0
 	get_viewport().size_changed.connect(_resize_debug)
 	_resize_debug()
 	animator = player.character_animator
@@ -238,7 +256,681 @@ func _reload_arena() -> void:
 		push_error(error_string(result))
 
 
+func _leave_power_test() -> void:
+	if is_instance_valid(player.stats):
+		player.stats.chip_preview = -1
+	var powers := player.powers
+	if is_instance_valid(powers) and powers.get_parent() != player:
+		powers.allow_overdrive_in_test = false
+		powers.debug_unlocked_modes = _saved_unlocks
+		powers.reset_fight_state()
+		powers.set_mode(_saved_mode)
+		powers.set_final_level_context(_saved_final)
+
+
+func _prime_overdrive() -> void:
+	player.powers.reset_fight_state()
+	player.stats.set_hp(player.stats.max_hp * 0.2)
+	player.combat.hp = player.stats.hp
+	player.stats.add_energy(player.stats.max_energy)
+	_prime_left = PRIME_SECONDS
+	# Give the tester time to press V even in the middle of a wave.
+	player.combat.protection = maxf(player.combat.protection, PRIME_SECONDS)
+	player.combat.hurtbox.is_invincible = true
+	$CombatHUD.show_toast("OVERDRIVE READY   [V]")
+
+
+func _try_overdrive() -> void:
+	var powers := player.powers
+	if powers.overdrive_active:
+		$CombatHUD.show_toast("Overdrive already active")
+		return
+	if _prime_left > 0.0:
+		# Only the arena shortcut restores eligibility after NPU drain or LEGACY healing.
+		_prime_left = 0.0
+		player.stats.add_energy(player.stats.max_energy)
+		if player.stats.hp >= player.stats.max_hp * Controller.Powers.Config.CRITICAL_HP:
+			player.stats.set_hp(player.stats.max_hp * 0.2)
+			player.combat.hp = player.stats.hp
+	if powers.trigger_overdrive():
+		$CombatHUD.show_toast("NPU OVERDRIVE   •   CPU + GPU + NPU")
+	elif powers.overdrive_used_this_fight:
+		$CombatHUD.show_toast("Overdrive used   [F3] Reset")
+	else:
+		$CombatHUD.show_toast("Need HP below 25% and full energy   [F3] Prime")
+
+
+func _power_test(key: Key) -> void:
+	var powers := player.powers
+	match key:
+		KEY_F2:
+			if powers.debug_unlocked_modes.is_empty():
+				powers.debug_unlocked_modes.assign(["cpu", "gpu", "npu"])
+			else:
+				powers.debug_unlocked_modes.clear()
+			player.refresh_unlocks()
+		KEY_F3: _prime_overdrive()
+		KEY_Y:
+			if is_instance_valid(_cpu_lanes):
+				_switch_cpu_lanes()
+			else:
+				_prime_overdrive()
+		KEY_F4: _toggle_cpu_lanes()
+		KEY_F7, KEY_I: _cpu_squad()
+		KEY_F8, KEY_COMMA: _cpu_boss()
+		KEY_V: _try_overdrive()
+		KEY_Z: player.toggle_mode("cpu")
+		KEY_X: player.toggle_mode("gpu")
+		KEY_C: player.toggle_mode("npu")
+
+
+func _toggle_cpu_lanes() -> void:
+	if is_instance_valid(_cpu_lanes):
+		remove_child(_cpu_lanes)
+		_cpu_lanes.queue_free()
+		_cpu_lanes = null
+		return
+	_cpu_lanes = Node3D.new()
+	_cpu_lanes.name = "CPUTracks"
+	add_child(_cpu_lanes)
+	for i in 4:
+		var performance := i < 2
+		var kind := "lane_p" if performance else "lane_e"
+		var id := i % 2 + 1
+		var marker := Marker3D.new()
+		marker.name = kind + "_" + str(id)
+		marker.add_to_group(kind)
+		var width := 4.8 if performance else 2.8
+		marker.set_meta("half_width", width * 0.5)
+		marker.set_meta("half_length", 11.0)
+		marker.position = Vector3((-1 if id == 1 else 1) * (4 if performance else 12), 0, 1)
+		_cpu_lanes.add_child(marker)
+		var edge := Lanes.material(Color("317cff") if performance else Lanes.BLUE)
+		var surface := Lanes.material(Color("122e64") if performance else Color("054454"), false)
+		Lanes.plate(marker, Vector3.UP * 0.012, Vector3(width, 0.016, 22), surface)
+		for side: int in [-1, 1]:
+			Lanes.plate(marker, Vector3(side * (width / 2 - 0.06), 0.028, 0), Vector3(0.1, 0.012, 22), edge)
+		for z in [-8, 0, 8]:
+			var label := Lanes.caption(marker, Vector3(0, 0.05, z), ("P  //  2x" if performance else "E  /  CLEAR"))
+			label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+			label.rotation_degrees.x = -90
+			label.pixel_size = 0.013
+	var pad := Marker3D.new()
+	pad.name = "lane_switch_1"
+	pad.add_to_group("lane_switch")
+	pad.position = Vector3(0, 0, 8)
+	_cpu_lanes.add_child(pad)
+	Lanes.ring(pad, 1.4, Lanes.ICE)
+	Lanes.caption(pad, Vector3.UP * 0.25, "[Y]  ROUTE  P / E")
+
+
+func _switch_cpu_lanes() -> void:
+	var bus := get_node_or_null("/root/GameEvents")
+	if bus and bus.has_signal("lane_switched"):
+		# VB1 may expose a pad ID or a marker reference.
+		var args: Array = [&"lane_switched"]
+		for arg in Lanes.switch_args(bus):
+			match arg.type:
+				TYPE_INT: args.append(1)
+				TYPE_BOOL: args.append(true)
+				TYPE_OBJECT: args.append(_cpu_lanes.get_node("lane_switch_1"))
+				TYPE_VECTOR3: args.append(_cpu_lanes.get_node("lane_switch_1").global_position)
+				_: args.append("lane_switch_1")
+		bus.callv("emit_signal", args)
+	else:
+		for unit in factory.get_active_enemies():
+			if unit.has_method("switch_lane"):
+				unit.call("switch_lane")
+	_notice = "Routing Crusher to P / Mite to E"
+	if not is_instance_valid(boss) or boss.phase != 3:
+		$CombatHUD.show_toast(_notice)
+
+
+func _cpu_squad() -> void:
+	if factory.active_count() + 4 > Factory.MAX_ACTIVE_ENEMIES:
+		$CombatHUD.show_toast("Need 4 slots  /  [7] Clear wave")
+		return
+	for kind: String in ["thread_mite", "thread_mite", "load_crusher", "interrupt_imp"]:
+		_spawn_enemy(kind)
+
+
+func _cpu_boss() -> void:
+	if not is_instance_valid(_cpu_lanes):
+		_toggle_cpu_lanes()
+	_spawn_boss("boss_bottleneck")
+	if is_instance_valid(boss) and not boss.is_queued_for_deletion():
+		$CombatHUD.show_toast("THE BOTTLENECK   /   Strike the jams")
+	else:
+		$CombatHUD.show_toast("Wave full  /  [7] Clear wave")
+
+
+const GPU := preload("res://game/enemies/gpu/GpuMarkerHelper.gd")
+var _gpu_rig: Node3D
+
+
+class ArcPillar extends Marker3D:
+	var hold_left := 0.0
+	var cooldown := 0.0
+	var label: Label3D
+	var halo: MeshInstance3D
+
+	func _ready() -> void:
+		GPU.Parts.ring(self, GPU.PILLAR_RADIUS, GPU.CYAN)
+		halo = GPU.Parts.ring(self, 1.88, GPU.CYAN)
+		halo.hide()
+		var light := GPU.Parts.material(GPU.CYAN)
+		for side: int in [-1, 1]:
+			GPU.Parts.plate(self, Vector3(side * 0.21,0.85,-2), Vector3(0.12,1.7,0.12), light)
+		label = GPU.Parts.caption(self, Vector3(0,2.15,-2), "")
+
+	func _physics_process(delta: float) -> void:
+		var body := get_tree().get_first_node_in_group("player") as Node3D
+		var occupied := body != null and GPU.inside(self, body.global_position)
+		var prior := hold_left > 0
+		hold_left = GPU.HOLD if occupied else maxf(0, hold_left - delta)
+		set_meta("hold_left", hold_left)
+		halo.visible = hold_left > 0
+		if prior != halo.visible:
+			GPU.notify_marker(self, &"pillar_held", halo.visible)
+		label.text = "ARC 0%s   /   " % String(name).right(1)
+		label.text += "ACTIVE  %.1fs" % hold_left if halo.visible else "STEP IN"
+		cooldown -= delta
+		if halo.visible and cooldown <= 0.000001:
+			cooldown = 1.2
+			get_tree().call_group("pixel_swarms", "apply_aoe_burst", global_position, 7.0, 40.0)
+			GPU.pulse(self, 7.0, GPU.CYAN)
+
+
+class DistrictPad extends Marker3D:
+	var surface: MeshInstance3D
+	var label: Label3D
+	var grid := GPU.Parts.material(GPU.CYAN)
+
+	func _ready() -> void:
+		surface = GPU.Parts.plate(self, Vector3(0,0.04,0), Vector3(4,0.02,4), GPU.Parts.material(Color("074a71"), false))
+		for i in range(-2, 3):
+			GPU.Parts.plate(self, Vector3(i,0.06,0), Vector3(0.04,0.01,4), grid)
+			GPU.Parts.plate(self, Vector3(0,0.06,i), Vector3(4,0.01,0.04), grid)
+		label = GPU.Parts.caption(self, Vector3(0,0.52,1.8), "")
+		set_rendered(true)
+
+	func set_rendered(value: bool) -> void:
+		set_meta("rendered", value)
+		surface.visible = value
+		grid.albedo_color = GPU.CYAN if value else Color.LIGHT_GRAY
+		grid.emission_enabled = value
+		label.text = "DISTRICT 0%s  /  " % String(name).right(1)
+		label.text += "RENDERED" if value else "WIREFRAME"
+
+
+func _toggle_gpu_rig() -> void:
+	if is_instance_valid(_gpu_rig):
+		remove_child(_gpu_rig)
+		_gpu_rig.queue_free()
+		_gpu_rig = null
+		return
+	_gpu_rig = Node3D.new()
+	_gpu_rig.name = "RenderForge"
+	add_child(_gpu_rig)
+	for i in 2:
+		var side := 2 * i - 1
+		var arc := ArcPillar.new()
+		arc.name = "arc_pillar_%d" % (i + 1)
+		arc.add_to_group("arc_pillar")
+		arc.position = Vector3(side * 4, 0, 6)
+		_gpu_rig.add_child(arc)
+		var pad := DistrictPad.new()
+		pad.name = "district_%d" % (i + 1)
+		pad.add_to_group("district")
+		pad.position = Vector3(side * 5, 0, -3)
+		_gpu_rig.add_child(pad)
+
+
+func _gpu_test(key: Key) -> void:
+	if key == KEY_BRACKETLEFT or not is_instance_valid(_gpu_rig):
+		_toggle_gpu_rig()
+	if key == KEY_PERIOD:
+		_spawn_boss("boss_frame_dropper")
+	elif key == KEY_BRACKETRIGHT:
+		if factory.active_count() + 3 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("Need 3 open slots   /   [7] Clear wave")
+			return
+		var lineup := {"pixel_swarm": Vector3(-3,0,0), "polygon_brute": Vector3(0,0,-4), "shader_wisp": Vector3(5,0,0)}
+		for kind: String in lineup:
+			$Wave.add_child(factory.spawn(kind, lineup[kind]))
+
+
+const Vault := preload("res://game/enemies/npu/NpuMarkerHelper.gd")
+var _vault: Node3D
+
+
+class OrbPad extends Marker3D:
+	var core: MeshInstance3D
+	var label: Label3D
+
+	func _ready() -> void:
+		Vault.Parts.ring(self, 1.1, Vault.VIOLET)
+		Vault.Parts.ring(self, 0.76, GPU.CYAN)
+		core = Vault.orb(self, Vector3.UP * 0.78)
+		label = Vault.Parts.caption(self, Vector3.UP * 1.48, "◆ DATA ORB")
+
+	func set_orb_visible(value: bool) -> void:
+		core.visible = value
+		label.text = "◆ DATA ORB" if value else "◇ EMPTY"
+
+
+func _toggle_vault() -> void:
+	if is_instance_valid(_vault):
+		remove_child(_vault)
+		_vault.queue_free()
+		_vault = null
+		return
+	_vault = Node3D.new()
+	_vault.name = "NeuralVault"
+	add_child(_vault)
+	var red := Vault.Parts.material(Vault.RED)
+	var violet := Vault.Parts.material(Vault.VIOLET)
+	for i in 2:
+		var side := i * 2 - 1
+		var pad := OrbPad.new()
+		pad.name = "orb_spawn_%d" % (i + 1)
+		pad.position = Vector3(side * 4, 0, 10)
+		pad.add_to_group("orb_spawn")
+		_vault.add_child(pad)
+		var gate := Marker3D.new()
+		gate.name = "exit_portal_%d" % (i + 1)
+		gate.position = Vector3(side * 4, 0, -12)
+		gate.add_to_group("exit_portal")
+		_vault.add_child(gate)
+		for edge: int in [-1,1]:
+			Vault.Parts.plate(gate, Vector3(edge * 1.13,1.5,0), Vector3(0.18,3,0.24), violet)
+			Vault.Parts.plate(gate, Vector3(edge * 0.99,1.5,0), Vector3(0.07,3,0.15), red)
+		Vault.Parts.plate(gate, Vector3(0,3,0), Vector3(2.44,0.15,0.24), red)
+		Vault.Parts.ring(gate, 1.1, Vault.RED)
+		Vault.Parts.caption(gate, Vector3.UP * 3.4, "» EXIT 0%d" % (i + 1))
+
+
+func _vault_test(key: Key) -> void:
+	if key == KEY_SEMICOLON:
+		_toggle_vault()
+	elif key == KEY_SLASH:
+		_spawn_boss("boss_mirror")
+	else:
+		if not is_instance_valid(_vault):
+			_toggle_vault()
+		if factory.active_count() + 3 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("Need 3 open slots   /   [7] Clear wave")
+			return
+		var lineup := {"echo_drone": Vector3(3,0,3), "pattern_warden": Vector3(0,0,4), "cloud_leech": Vector3(-4,0,-1)}
+		for kind: String in lineup:
+			$Wave.add_child(factory.spawn(kind, lineup[kind]))
+
+
+func _showdown_test(key: Key) -> void:
+	if key == KEY_MINUS and is_instance_valid(_showdown):
+		remove_child(_showdown)
+		_showdown.queue_free()
+		_showdown = null
+		player.powers.set_final_level_context(_saved_final)
+		return
+	if not is_instance_valid(_showdown):
+		player.powers.set_final_level_context(true)
+		_showdown = Node3D.new()
+		_showdown.name = "Showdown"
+		add_child(_showdown)
+		var points := [Vector3(-16,8,-10), Vector3(16,8,-10), Vector3(0,8,21)]
+		var metal := FinalMarkers.Parts.material(Color("25203d"), false)
+		var neon := FinalMarkers.Parts.material(Color("ed377c"))
+		for i in points.size():
+			var port := Marker3D.new()
+			port.name = "cable_anchor_%d" % (i + 1)
+			port.position = points[i]
+			port.add_to_group("cable_anchor")
+			_showdown.add_child(port)
+			var pylon := StaticBody3D.new()
+			pylon.collision_layer = 1
+			pylon.collision_mask = 0
+			pylon.position.y = -4.0
+			port.add_child(pylon)
+			var collider := CollisionShape3D.new()
+			var column := BoxShape3D.new()
+			column.size = Vector3(0.6, 8.0, 0.6)
+			collider.shape = column
+			pylon.add_child(collider)
+			FinalMarkers.Parts.plate(port, Vector3(0,-4,0), Vector3(0.56,8,0.56), metal)
+			FinalMarkers.Parts.plate(port, Vector3(0,-0.2,0), Vector3(0.72,0.4,0.72), neon)
+			FinalMarkers.Parts.ring(port, 0.7, Color("fb4574"))
+	if key == KEY_BACKSLASH:
+		_spawn_boss("boss_cloud_core")
+	elif key == KEY_EQUAL:
+		if factory.active_count() + 2 > Factory.MAX_ACTIVE_ENEMIES:
+			_notice = "Need two free slots — press 7 to clear"
+			return
+		for kind in ["villain_blaze", "villain_venom"]:
+			var point := Vector3(-4 if kind == "villain_blaze" else 4, 0, 4)
+			var unit := factory.spawn(kind, $Wave.to_local(to_global(point))) as Enemy
+			if unit:
+				unit.debug_tag = _tags
+				$Wave.add_child(unit)
+
+
+const Thermal := preload("res://game/enemies/thermal/ThermalMarkerHelper.gd")
+const FAN_POINTS := [Vector3(-5,0,10), Vector3(5,0,10), Vector3(0,0,-10)]
+var _chamber: Node3D
+var _thermal: Thermal
+
+
+func _toggle_chamber() -> void:
+	if is_instance_valid(_chamber):
+		remove_child(_chamber)
+		_chamber.queue_free()
+		_chamber = null
+		_thermal = null
+		return
+	_chamber = Node3D.new()
+	_chamber.name = "ThermalChamber"
+	add_child(_chamber)
+	_thermal = Thermal.new()
+	_chamber.add_child(_thermal)
+	var steel := Thermal.Parts.material(Color("4b6075"), false)
+	for i in FAN_POINTS.size():
+		var point := Marker3D.new()
+		point.name = "fan_tower_%d" % (i + 1)
+		point.position = FAN_POINTS[i]
+		point.add_to_group("fan_tower")
+		_chamber.add_child(point)
+		point.set_meta("restarted", false)
+		Thermal.Parts.ring(point, 1.65, Thermal.GOLD).name = "Rim"
+		Thermal.Parts.ring(point, 0.45, Thermal.HOT)
+		var rotor := Node3D.new()
+		rotor.name = "Rotor"
+		point.add_child(rotor)
+		for blade in 8:
+			var angle := TAU * blade / 8.0
+			var pos := Vector3(0,0.035,0.91).rotated(Vector3.UP, angle)
+			var fin := Thermal.Parts.plate(rotor, pos, Vector3(0.34,0.04,1.04), steel)
+			fin.rotation.y = angle + 0.23
+		Thermal.Parts.caption(point, Vector3.UP * 3.35, "FAN %d" % (i+1)).name = "Status"
+	var lava := Marker3D.new()
+	lava.name = "lava_zone_1"
+	lava.add_to_group("lava_zone")
+	lava.position = Vector3(0,0,5)
+	_chamber.add_child(lava)
+	Thermal.Parts.ring(lava, 2.0, Thermal.HOT)
+	var glow := Thermal.Parts.material(Thermal.HOT)
+	for i in range(-3,4):
+		var width := 2.0 * sqrt(3.6 - i*i*0.25)
+		Thermal.Parts.plate(lava, Vector3(0,0.025,i*0.5), Vector3(width,0.02,0.28), glow)
+	Thermal.Parts.caption(lava, Vector3.UP * 0.42, "[▲ LAVA]")
+	$CombatHUD.toast("THERMAL CHAMBER   /   [END] RESTART NEARBY FAN")
+
+
+func _thermal_test(key: Key) -> void:
+	if key == KEY_HOME:
+		_toggle_chamber()
+		return
+	if not is_instance_valid(_chamber):
+		_toggle_chamber()
+	if key == KEY_PAGEDOWN:
+		_spawn_boss("boss_thermal")
+	elif key == KEY_PAGEUP:
+		if factory.active_count() + 5 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("NEED 5 OPEN SLOTS   /   [7] CLEAR")
+			return
+		for point in FAN_POINTS + [Vector3(-3,0,2), Vector3(3,0,2)]:
+			var kind := "vent_blocker" if point in FAN_POINTS else "heat_imp"
+			var unit := factory.spawn(kind, $Wave.to_local(to_global(point))) as Enemy
+			if unit:
+				unit.debug_tag = _tags
+				$Wave.add_child(unit)
+	else:
+		var fan := _thermal.get_nearest_marker(player.global_position, "fan_tower")
+		if not fan or player.global_position.distance_to(fan.global_position) > 3.5:
+			$CombatHUD.toast("MOVE WITHIN 3.5 M OF A FAN")
+		elif fan.get_meta("restarted", false):
+			$CombatHUD.toast("FAN ALREADY ONLINE")
+		elif _thermal.is_fan_blocked(fan):
+			$CombatHUD.toast("FAN BLOCKED   /   USE HEAVY OR ARC SURGE")
+		else:
+			Thermal.restart(fan)
+			var rim: MeshInstance3D = fan.get_node("Rim")
+			rim.material_override.albedo_color = Thermal.COOL
+			rim.material_override.emission = Thermal.COOL
+			$CombatHUD.toast("FAN RESTARTED   /   COOLING ONLINE")
+
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_thermal) or not is_instance_valid(player):
+		return
+	for fan in _thermal.get_fan_towers():
+		var label: Label3D = fan.get_node("Status")
+		var status := "[END] RESTART"
+		if fan.get_meta("restarted", false):
+			fan.get_node("Rotor").rotate_y(delta * 4.0)
+			status = "[✓ ONLINE]"
+		elif _thermal.is_fan_blocked(fan):
+			status = "[▲ BLOCKED]"
+		label.text = "FAN %s   %s" % [str(fan.name).get_slice("_", 2), status]
+	for lava in _thermal.get_lava_zones():
+		if lava.global_position.distance_squared_to(player.global_position) <= 4.0:
+			Thermal.burn(player, lava)
+
+
+const HUD_QUESTION := "Do you consent to play?"
+const SAMPLE_METERS := {"HEAT": [98,100], "MEMORY": [77,100], "FRAME RATE (FPS)": [54,60]}
+var _showcase := false
+var _preview_step := 0
+var _preview_left := 0.0
+var _sample_rows: Array[String] = []
+
+
+func _toggle_showcase() -> void:
+	_showcase = not _showcase
+	if not _showcase:
+		for key in _sample_rows:
+			$CombatHUD.hide_meter(key)
+		_sample_rows.clear()
+		$CombatHUD.clear_power_mode_mock()
+		$CombatHUD.toast("LIVE TELEMETRY RESTORED", 1.0)
+		return
+	for key: String in SAMPLE_METERS:
+		if not $CombatHUD._meters.has(key):
+			var sample: Array = SAMPLE_METERS[key]
+			$CombatHUD.show_meter(key, sample[0], sample[1])
+			_sample_rows.append(key)
+	$CombatHUD.toast("HUD PREVIEW   /   LOCAL ENGINES ONLINE")
+	_preview_step = 0
+	_preview_modes()
+
+
+func _preview_modes() -> void:
+	var all_modes: Array[String] = ["cpu", "gpu", "npu"]
+	var first: Array[String] = ["cpu"]
+	_preview_left = 2.5
+	match _preview_step:
+		0: $CombatHUD.set_power_mode_mock(first, "cpu")
+		1: $CombatHUD.set_power_mode_mock(all_modes, "gpu")
+		2: $CombatHUD.set_power_mode_mock(all_modes, "npu", true)
+		3:
+			_preview_left = 8.0
+			$CombatHUD.set_power_mode_mock(all_modes, "none", false, _preview_left)
+	_preview_step = (_preview_step + 1) % 4
+
+
+func _hud_answer(question: String, answer: String) -> void:
+	if question == HUD_QUESTION:
+		$CombatHUD.toast("ANSWER RECEIVED   /   " + answer)
+
+
+func _cycle_chips(restore: bool) -> void:
+	var stats := player.stats
+	var preset := (maxi(0, stats.chip_preview) + 1) % 3
+	stats.set_chip_preview(-1 if restore else preset)
+	match stats.chip_preview:
+		-1: $CombatHUD.toast("OWNED CHIPS RESTORED")
+		0: $CombatHUD.toast("BASE   /   NO CHIPS")
+		1: $CombatHUD.toast("COOLING FINS   /   +25% STAMINA REGEN")
+		2: $CombatHUD.toast("CORE + ARC + AI BOOST   /   T3   •   COOLING FINS")
+
+
+# Keep preview actors out of the live factory, physics world and hostile cap.
+class Lineup extends CanvasLayer:
+	const TITLES := ["Core Complex", "Render Forge", "Neural Vault", "Final Showdown", "Thermal Meltdown"]
+	const ROSTERS := [
+		["thread_mite", "load_crusher", "interrupt_imp", "boss_bottleneck"],
+		["pixel_swarm", "polygon_brute", "shader_wisp", "boss_frame_dropper"],
+		["echo_drone", "pattern_warden", "cloud_leech", "boss_mirror"],
+		["villain_blaze", "villain_venom", "boss_cloud_core"],
+		["heat_imp", "vent_blocker", "boss_thermal"]
+	]
+	var page := -1
+	var stage := Node3D.new()
+	var actors: Node3D
+	var captions: Control
+
+	func _ready() -> void:
+		layer = 80
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		get_tree().paused = true
+		var panel := SubViewportContainer.new()
+		panel.stretch = true
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(panel)
+		panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var studio := SubViewport.new()
+		studio.own_world_3d = true
+		panel.add_child(studio)
+		studio.add_child(stage)
+		var camera := Camera3D.new()
+		camera.position.y = 1.78
+		camera.keep_aspect = Camera3D.KEEP_WIDTH
+		camera.fov = 68.0
+		var env := Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color("101c30")
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("c1d8fc")
+		env.ambient_light_energy = 0.78
+		camera.environment = env
+		stage.add_child(camera)
+		var key := DirectionalLight3D.new()
+		key.rotation_degrees = Vector3(-38, -27, 0)
+		key.light_energy = 0.93
+		stage.add_child(key)
+
+	func _label(title: String, center: float, top: float, font_size: int, tint: Color) -> void:
+		var label := Label.new()
+		label.text = title
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", font_size)
+		label.modulate = tint
+		captions.add_child(label)
+		label.anchor_left = center
+		label.anchor_right = center
+		label.anchor_top = top
+		label.anchor_bottom = top
+		label.offset_left = -220
+		label.offset_right = 220
+
+	func advance(source: Factory, origin: Transform3D) -> void:
+		page += 1
+		if page == ROSTERS.size():
+			queue_free()
+			return
+		if actors:
+			actors.free()
+			captions.free()
+		stage.global_transform = origin.orthonormalized()
+		actors = Node3D.new()
+		stage.add_child(actors)
+		captions = Control.new()
+		add_child(captions)
+		captions.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var cyan := Color("62e6ff")
+		_label("0%d  /  05     •     %s" % [page + 1, TITLES[page].to_upper()], 0.5, 0.045, 24, cyan)
+		_label("10 M    /    PAUSED          [F12] Next roster          [Esc] Resume", 0.5, 0.93, 17, cyan)
+		var roster: Array = ROSTERS[page]
+		for i in roster.size():
+			var def := source.get_def(roster[i])
+			var unit := def.scene.instantiate() as Enemy
+			unit.set_meta("lineup", true)
+			unit.apply_enemy_def(def)
+			unit.process_mode = Node.PROCESS_MODE_DISABLED
+			if unit.is_in_group("enemies"):
+				unit.remove_from_group("enemies")
+			var center := (i + 0.5) / roster.size()
+			unit.position = Vector3((center - 0.5) * 12.0, 0, -10)
+			unit.rotation.y = PI
+			actors.add_child(unit)
+			# Sample idle once so the frozen rig never shows a bind pose.
+			for mixer: AnimationTree in unit.find_children("*", "AnimationTree", true, false):
+				mixer.advance(0.12)
+			unit.tag.hide()
+			_label(def.display_name, center, 0.8, 21, Color.WHITE)
+			_label(def.role.to_upper(), center, 0.85, 15, cyan)
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE:
+				queue_free()
+			elif event.keycode == KEY_F12:
+				get_parent()._cycle_lineup()
+			get_viewport().set_input_as_handled()
+
+	func _exit_tree() -> void:
+		get_tree().paused = false
+
+
+var _warmup_status := "[Del] Warm combat"
+var _warming := false
+
+
+func _warm_combat() -> void:
+	if _warming:
+		return
+	_warming = true
+	var report := await factory.run_map_warmup(self, "all")
+	_warming = false
+	_warmup_status = "[Del] Warm %.1f ms  /  %d units  %d materials  %d FX" % [
+		report.duration_ms, report.enemies_warmed, report.materials_warmed, report.vfx_warmed]
+	$CombatHUD.show_toast(_warmup_status)
+
+
+var _lineup: Lineup
+
+
+func _cycle_lineup() -> void:
+	if not is_instance_valid(_lineup):
+		_lineup = Lineup.new()
+		add_child(_lineup)
+	_lineup.advance(factory, player.get_node("VisualRoot").global_transform)
+
+
 func _input(event: InputEvent) -> void:
+	if $CombatHUD/Prompt.visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_DELETE:
+				get_viewport().set_input_as_handled()
+				_warm_combat()
+				return
+			KEY_F12:
+				_cycle_lineup()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F11, KEY_SCROLLLOCK:
+				_cycle_chips(event.shift_pressed)
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F9, KEY_QUOTELEFT:
+				_toggle_showcase()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F10, KEY_INSERT:
+				$CombatHUD.typed_prompt(HUD_QUESTION)
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
 		_reload_arena.call_deferred()
@@ -247,6 +939,21 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_Z, KEY_X, KEY_C, KEY_V, KEY_F2, KEY_F3, KEY_Y, KEY_F4, KEY_F7, KEY_F8, KEY_I, KEY_COMMA:
+				_power_test(event.keycode)
+				get_viewport().set_input_as_handled()
+			KEY_BRACKETLEFT, KEY_BRACKETRIGHT, KEY_PERIOD:
+				_gpu_test(event.keycode)
+				get_viewport().set_input_as_handled()
+			KEY_SEMICOLON, KEY_APOSTROPHE, KEY_SLASH:
+				_vault_test(event.keycode)
+				get_viewport().set_input_as_handled()
+			KEY_HOME, KEY_PAGEUP, KEY_PAGEDOWN, KEY_END:
+				_thermal_test(event.keycode)
+				get_viewport().set_input_as_handled()
+			KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH:
+				_showdown_test(event.keycode)
+				get_viewport().set_input_as_handled()
 			KEY_P:
 				player.combat.hold_block(false)
 				$UpgradeOverlay.open(player.stats)
@@ -295,6 +1002,25 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _showcase:
+		_preview_left -= delta
+		if _preview_left <= 0.0:
+			_preview_modes()
+	_prime_left = maxf(0.0, _prime_left - delta)
+	if player.combat.hp <= 0.0:
+		_prime_left = 0.0
+	if player.powers.overdrive_active:
+		_power_hint.text = "NPU OVERDRIVE   %.1f s" % player.powers._remaining
+	elif _prime_left > 0.0:
+		_power_hint.text = "[V] Activate Overdrive   %.1f s" % _prime_left
+	else:
+		_power_hint.text = "[F3] Prime  [V] Drive  [F9] HUD  [F10] Prompt  [F12] Lineup  [Tab] Info"
+	if is_instance_valid(_cpu_lanes):
+		_power_hint.text = "[Y] Route   " + _power_hint.text
+	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
+		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal"] and boss.hp > 0:
+		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
 		return
@@ -309,6 +1035,16 @@ func _process(delta: float) -> void:
 	readout.text += "\nBlock %s   Dodge %s   Cooldown %.2fs" % [
 		"ON" if c.hurtbox.is_blocking else "OFF", "INVULNERABLE" if c.action == c.Action.DODGE else "OFF", c.cooldown]
 	readout.text += "\nLast hit   " + _last_hit
+	var stats := player.stats
+	readout.text += "\n[F11] Chip preset   [Shift+F11] Restore owned"
+	readout.text += "\n" + ("OWNED" if stats.chip_preview < 0 else "PREVIEW %d" % stats.chip_preview)
+	for id in stats.VALID_CHIPS:
+		readout.text += "  %s %d" % [id.replace("_", " "), stats.get_chip_tier(id)]
+	var rewards := stats.get_unlocked_reward_chips()
+	readout.text += "\nRewards   " + ("NONE" if rewards.is_empty() else ", ".join(rewards).replace("_"," ").to_upper())
+	readout.text += "\n" + $CombatHUD.neural_debug()
+	var last := c.last_perfect_dodge_ms
+	readout.text += "\nPerfect Dodge   " + ("—" if last < 0 else "%.1fs ago" % ((Time.get_ticks_msec() - last) * 0.001))
 	readout.text += "\nClick to capture | Esc release | Shift sprint | J jump"
 	readout.text += "\n[F/MMB] Lock-On   [P] Upgrades   [O] +100 Shards"
 	readout.text += "\n[Backspace] Reload arena"
@@ -325,12 +1061,31 @@ func _process(delta: float) -> void:
 	readout.text += "\n0 Saboteur mode   %s" % ("DUEL" if _duel_mode else "OBJECTIVE")
 	var panel: Label = $Debug/Encounter
 	panel.text = "B Titan   |   N Orchard   |   M Overmind   |   L LEGACY"
+	var powers := player.powers
+	var drive := "USED" if powers.overdrive_used_this_fight else "OFF"
+	if powers.overdrive_active:
+		drive = "%.1fs" % powers._remaining
+	elif powers.can_trigger_overdrive(c.hp, c.max_hp, player.stats.energy, player.stats.max_energy):
+		drive = "READY"
+	panel.text += "\nPower %s   Overdrive %s   Unlocked %s" % [
+		powers.current.to_upper(), drive, ", ".join(powers.available()).to_upper()]
+	panel.text += "\nZ CPU | X GPU | C NPU | V Overdrive\nF2 Toggle unlocks | F3 Prime Overdrive"
+	panel.text += "\nF4 Lanes | F7/I Squad | F8 or [,] Boss | Y Route"
+	panel.text += "\nGPU   [ Rig   |   ] Squad   |   . Frame Dropper"
+	panel.text += "\nNPU   ; Vault   |   ' Squad   |   / The Mirror"
+	panel.text += "\nF9 / Backquote   HUD preview   |   F10 / Insert   Prompt"
+	panel.text += "\nTHERMAL   Home Rig | PgUp Squad | PgDn Boss | End Fan"
+	panel.text += "\nFINAL   - Rig   |   = Duo   |   \\ Cloud Core"
+	if is_instance_valid(boss) and boss.enemy_type == "boss_mirror":
+		panel.text += "\nF2 unlock   G energy   C Neural Sense"
 	var link := player.ai_link
 	var mode := "LIVE (%.1f ms)" % link.last_rtt_ms if link.is_service_online else "FALLBACK (Local)"
 	var probs := link.last_predicted_probs
 	var top := "—"
 	if not probs.is_empty() and probs.max() > 0.0:
 		top = link.ACTIONS[probs.find(probs.max())]
+	panel.text += "\n%s   %.1f MiB   %d prims" % [_warmup_status,
+		OS.get_static_memory_usage() / 1048576.0, get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)]
 	panel.text += "\nAI Link: %s  |  U %s" % [mode, "Resume UDP" if link.forced_fallback else "Force local"]
 	panel.text += "\nLast %s  Top %s  TX/RX %d/%d" % [
 		link.recent_actions(6), top, link.packets_sent, link.packets_received]

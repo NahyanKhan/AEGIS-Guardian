@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/cpu/BossBottleneck.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Mike.gltf" id="3"]
+
+[node name="BossBottleneck" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "boss_bottleneck"
+max_hp = 420.0
+speed = 3.6
+size_factor = 1.65
+reach = 3.8
+damage = 24.0
+windup = 0.72
+thresholds = PackedFloat32Array(0.66, 0.33)
+accent = Color(0, 0.78, 0.99, 1)
+faction = "drone"
+model = ExtResource("3")

@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1_def"]
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyVanguard.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_def")
+id = "vanguard"
+display_name = "Vanguard"
+role = "grunt"
+scene = ExtResource("2_scene")
+model_path = "res://game/characters/assets/models/Mike.gltf"
+visual_scale = 1
+faction_id = "vanguard"
+primary_color = Color(0.2078431, 0.1960784, 0.2196078, 1)
+accent_color = Color(1, 0.2313725, 0.1882353, 1)
+max_hp = 60.0
+move_speed = 5.2
+attack_damage = 8.0
+heavy_damage = 8.0
+telegraph_time = 0.32
+rear_damage_mult = 1.0
+default_adaptivity = 0.25
+shard_reward = 25
+abilities = PackedStringArray("Double Strike", "Strafe")
+extra_params = {
+"reach": 1.8,
+"followup_damage": 10.0
+}

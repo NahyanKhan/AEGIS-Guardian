@@ -6,6 +6,16 @@
 layer = 5
 script = ExtResource("1_hud")
 
+[node name="DodgeTint" type="ColorRect" parent="."]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.05, 0.75, 1, 0.08)
+mouse_filter = 2
+
+[node name="NeuralSense" type="Control" parent="."]
+mouse_filter = 2
+
 [node name="Layout" type="Control" parent="."]
 mouse_filter = 2
 
@@ -26,11 +36,20 @@ anchor_bottom = 1.0
 color = Color(0.006, 0.028, 0.066, 0.78)
 mouse_filter = 2
 
+[node name="PowerModes" type="Control" parent="Layout"]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 32.0
+offset_right = 382.0
+offset_top = -92.0
+offset_bottom = -30.0
+mouse_filter = 2
+
 [node name="Meters" type="VBoxContainer" parent="Layout"]
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -362.0
-offset_top = 122.0
+offset_left = -402.0
+offset_top = 161.0
 offset_right = -32.0
 mouse_filter = 2
 theme_override_constants/separation = 9
@@ -52,16 +71,17 @@ custom_minimum_size = Vector2(584, 0)
 theme_override_constants/separation = 18
 
 [node name="Question" type="Label" parent="Prompt/Center/Card/Form"]
+horizontal_alignment = 1
 theme_override_font_sizes/font_size = 22
 autowrap_mode = 3
 
 [node name="Answer" type="LineEdit" parent="Prompt/Center/Card/Form"]
 custom_minimum_size = Vector2(0, 48)
 theme_override_font_sizes/font_size = 18
-placeholder_text = "Type your answer…"
+placeholder_text = "Type answer and press Enter..."
 clear_button_enabled = true
 
 [node name="Submit" type="Button" parent="Prompt/Center/Card/Form"]
 custom_minimum_size = Vector2(0, 44)
 theme_override_font_sizes/font_size = 17
-text = "Submit"
+text = "SUBMIT   [ENTER]"
