@@ -26,7 +26,8 @@ func _ready() -> void:
 	if events and events.has_signal("fan_restarted"):
 		events.connect("fan_restarted", apply_fan_cooling.unbind(Thermal.fan_args(events).size()))
 	set_heat(heat)
-	_update_meter()
+	if not has_meta("lineup"):
+		_update_meter()
 	_update_visuals()
 
 

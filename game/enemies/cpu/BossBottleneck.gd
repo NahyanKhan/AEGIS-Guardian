@@ -63,7 +63,8 @@ func _ready() -> void:
 			if layer.has_method("show_toast"):
 				_hud = layer
 				break
-	_place_jams()
+	if not has_meta("lineup"):
+		_place_jams()
 
 
 func _place_jams() -> void:

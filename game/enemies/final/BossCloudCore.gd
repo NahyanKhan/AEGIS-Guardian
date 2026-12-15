@@ -63,8 +63,9 @@ func _ready() -> void:
 	add_child(_beam)
 	_enter(State.IDLE)
 	cooldown = 1.6
-	add_to_group("cloud_cores")
-	refresh_shield()
+	if not has_meta("lineup"):
+		add_to_group("cloud_cores")
+		refresh_shield()
 	_initialized = true
 	_update_visuals()
 
@@ -108,7 +109,7 @@ func _show_radius(radius: float) -> void:
 
 func _build_server() -> void:
 	var obsidian := Parts.material(enemy_def.primary_color if enemy_def else Color("151126"), false)
-	var violet := Parts.material(Color("a15cff"))
+	var violet := Parts.material(Color("7b2cbf"))
 	_heart = Parts.material(accent)
 	add_child(_tower)
 	_mesh = Parts.plate(_tower, Vector3(0,1.76,0), Vector3(1.28,3.52,1.28), obsidian)
@@ -141,7 +142,7 @@ func refresh_shield() -> void:
 	var was := shielded
 	shielded = false
 	for link in get_tree().get_nodes_in_group("cloud_cables"):
-		if not link.get_parent().is_queued_for_deletion():
+		if not link.get_parent().has_meta("lineup") and not link.get_parent().is_queued_for_deletion():
 			shielded = true
 			break
 	if was and not shielded:
@@ -357,7 +358,7 @@ func _recover() -> void:
 func _update_visuals() -> void:
 	var pulse := sin(_clock * (5 + phase * 2))
 	_heart.emission_energy_multiplier = 2.2 + pulse
-	_heart.albedo_color = accent.lerp(Color("be60ff"), 0.35 + 0.3 * pulse)
+	_heart.albedo_color = accent.lerp(Color("7b2cbf"), 0.35 + 0.3 * pulse)
 	for i in _racks.size():
 		_racks[i].rotation.y = _clock * (0.34 + phase * 0.15) * (1 if i else -1)
 	var badge: String = "[◇ EXPOSED] " + Link.BADGES[weakness]

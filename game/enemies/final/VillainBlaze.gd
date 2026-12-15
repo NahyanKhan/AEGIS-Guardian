@@ -53,7 +53,7 @@ func _update_visuals() -> void:
 	tag.text = "BLAZE CORE  %d HP\n%s [⚡ CABLED]" % [ceili(hp), Link.BADGES[weakness]]
 	if overheat > 0.0:
 		tag.text += "\n[OVERHEATED]"
-		_glow(Color("ffb128"), 0.56 + 0.2 * sin(overheat * 12.0))
+		_glow(Color("ff6b1a"), 0.56 + 0.2 * sin(overheat * 12.0))
 
 
 func _receive(hit: Hit) -> void:

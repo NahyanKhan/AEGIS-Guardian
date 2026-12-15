@@ -69,7 +69,8 @@ func _ready() -> void:
 		_exposure = enemy_def.extra_params.exposure
 	add_child(markers)
 	boss_hp_changed.emit(enemy_type, hp, max_hp)
-	_request()
+	if not has_meta("lineup"):
+		_request()
 
 
 func _request() -> void:

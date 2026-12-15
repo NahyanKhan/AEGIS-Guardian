@@ -29,12 +29,7 @@ func _ready() -> void:
 	envelope.height = 2.15
 	$Hurtbox/Shape.shape = envelope
 	tag.position.y = 2.35
-	var box := BoxMesh.new()
-	box.size = Vector3(0.18, 0.18, 0.18)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	box.material = mat
+	var box := PaletteKit.voxel_mesh()
 	pixels.transform_format = MultiMesh.TRANSFORM_3D
 	pixels.use_colors = true
 	pixels.mesh = box
@@ -50,7 +45,8 @@ func _ready() -> void:
 		offsets.append(Vector3(cos(angle) * radius, 1.0 + 0.57 * sin(i * 1.72), sin(angle) * radius))
 		_alive.append(1)
 		_drift.append(Vector3.ZERO)
-		pixels.set_instance_color(i, [GPU.CYAN, GPU.PINK, GPU.VIOLET, Color.WHITE][i % 4])
+		if not enemy_def:
+			pixels.set_instance_color(i, GPU.CYAN if i % 3 else GPU.PINK)
 		pixels.set_instance_transform(i, Transform3D(Basis.IDENTITY, offsets[i]))
 	_update_count()
 

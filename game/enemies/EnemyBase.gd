@@ -1,6 +1,7 @@
 class_name EnemyBase
 extends CharacterBody3D
 
+const PaletteKit := preload("res://game/characters/EnemyPaletteKit.gd")
 const EnemyDefinition := preload("res://game/enemies/EnemyDef.gd")
 const Mech := preload("res://game/characters/MechVisual.gd")
 const Hit := preload("res://game/combat/HitData.gd")
@@ -70,6 +71,8 @@ func apply_enemy_def(def: EnemyDefinition, params: Dictionary = {}) -> void:
 	if not def:
 		return
 	enemy_def = def
+	if not is_node_ready() and not ready.is_connected(_install_palette):
+		ready.connect(_install_palette, CONNECT_ONE_SHOT)
 	enemy_type = def.id
 	max_hp = def.max_hp * maxf(0.0, float(params.get("hp_mult", 1.0)))
 	hp = max_hp
@@ -84,6 +87,17 @@ func apply_enemy_def(def: EnemyDefinition, params: Dictionary = {}) -> void:
 		model = def.cached_model
 	if "duel_mode" in self:
 		set("duel_mode", params.get("duel_mode", def.extra_params.get("duel_mode", false)))
+
+
+# Wait for the subclass to finish building animated sockets and mutable effects.
+func _install_palette() -> void:
+	var tags := enemy_def.visual_tags
+	if tags.size() < 2 or not PaletteKit.PALETTES.has(tags[0]) or has_node("EnemyPaletteKit"):
+		return
+	var kit := PaletteKit.new()
+	kit.name = "EnemyPaletteKit"
+	add_child(kit)
+	kit.build(self, enemy_def)
 
 
 func _ready() -> void:

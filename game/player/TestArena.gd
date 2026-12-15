@@ -773,11 +773,133 @@ func _cycle_chips(restore: bool) -> void:
 		2: $CombatHUD.toast("CORE + ARC + AI BOOST   /   T3   •   COOLING FINS")
 
 
+# Keep preview actors out of the live factory, physics world and hostile cap.
+class Lineup extends CanvasLayer:
+	const TITLES := ["Core Complex", "Render Forge", "Neural Vault", "Final Showdown", "Thermal Meltdown"]
+	const ROSTERS := [
+		["thread_mite", "load_crusher", "interrupt_imp", "boss_bottleneck"],
+		["pixel_swarm", "polygon_brute", "shader_wisp", "boss_frame_dropper"],
+		["echo_drone", "pattern_warden", "cloud_leech", "boss_mirror"],
+		["villain_blaze", "villain_venom", "boss_cloud_core"],
+		["heat_imp", "vent_blocker", "boss_thermal"]
+	]
+	var page := -1
+	var stage := Node3D.new()
+	var actors: Node3D
+	var captions: Control
+
+	func _ready() -> void:
+		layer = 80
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		get_tree().paused = true
+		var panel := SubViewportContainer.new()
+		panel.stretch = true
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(panel)
+		panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var studio := SubViewport.new()
+		studio.own_world_3d = true
+		panel.add_child(studio)
+		studio.add_child(stage)
+		var camera := Camera3D.new()
+		camera.position.y = 1.78
+		camera.keep_aspect = Camera3D.KEEP_WIDTH
+		camera.fov = 68.0
+		var env := Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color("101c30")
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("c1d8fc")
+		env.ambient_light_energy = 0.78
+		camera.environment = env
+		stage.add_child(camera)
+		var key := DirectionalLight3D.new()
+		key.rotation_degrees = Vector3(-38, -27, 0)
+		key.light_energy = 0.93
+		stage.add_child(key)
+
+	func _label(title: String, center: float, top: float, font_size: int, tint: Color) -> void:
+		var label := Label.new()
+		label.text = title
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.add_theme_font_size_override("font_size", font_size)
+		label.modulate = tint
+		captions.add_child(label)
+		label.anchor_left = center
+		label.anchor_right = center
+		label.anchor_top = top
+		label.anchor_bottom = top
+		label.offset_left = -220
+		label.offset_right = 220
+
+	func advance(source: Factory, origin: Transform3D) -> void:
+		page += 1
+		if page == ROSTERS.size():
+			queue_free()
+			return
+		if actors:
+			actors.free()
+			captions.free()
+		stage.global_transform = origin.orthonormalized()
+		actors = Node3D.new()
+		stage.add_child(actors)
+		captions = Control.new()
+		add_child(captions)
+		captions.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var cyan := Color("62e6ff")
+		_label("0%d  /  05     •     %s" % [page + 1, TITLES[page].to_upper()], 0.5, 0.045, 24, cyan)
+		_label("10 M    /    PAUSED          [F12] Next roster          [Esc] Resume", 0.5, 0.93, 17, cyan)
+		var roster: Array = ROSTERS[page]
+		for i in roster.size():
+			var def := source.get_def(roster[i])
+			var unit := def.scene.instantiate() as Enemy
+			unit.set_meta("lineup", true)
+			unit.apply_enemy_def(def)
+			unit.process_mode = Node.PROCESS_MODE_DISABLED
+			if unit.is_in_group("enemies"):
+				unit.remove_from_group("enemies")
+			var center := (i + 0.5) / roster.size()
+			unit.position = Vector3((center - 0.5) * 12.0, 0, -10)
+			unit.rotation.y = PI
+			actors.add_child(unit)
+			# Sample idle once so the frozen rig never shows a bind pose.
+			for mixer: AnimationTree in unit.find_children("*", "AnimationTree", true, false):
+				mixer.advance(0.12)
+			unit.tag.hide()
+			_label(def.display_name, center, 0.8, 21, Color.WHITE)
+			_label(def.role.to_upper(), center, 0.85, 15, cyan)
+
+	func _input(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE:
+				queue_free()
+			elif event.keycode == KEY_F12:
+				get_parent()._cycle_lineup()
+			get_viewport().set_input_as_handled()
+
+	func _exit_tree() -> void:
+		get_tree().paused = false
+
+
+var _lineup: Lineup
+
+
+func _cycle_lineup() -> void:
+	if not is_instance_valid(_lineup):
+		_lineup = Lineup.new()
+		add_child(_lineup)
+	_lineup.advance(factory, player.get_node("VisualRoot").global_transform)
+
+
 func _input(event: InputEvent) -> void:
 	if $CombatHUD/Prompt.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_F12:
+				_cycle_lineup()
+				get_viewport().set_input_as_handled()
+				return
 			KEY_F11, KEY_SCROLLLOCK:
 				_cycle_chips(event.shift_pressed)
 				get_viewport().set_input_as_handled()
@@ -873,7 +995,7 @@ func _process(delta: float) -> void:
 	elif _prime_left > 0.0:
 		_power_hint.text = "[V] Activate Overdrive   %.1f s" % _prime_left
 	else:
-		_power_hint.text = "[F3] Prime  [V] Drive  [F9] HUD  [F10] Prompt  [Tab] Info"
+		_power_hint.text = "[F3] Prime  [V] Drive  [F9] HUD  [F10] Prompt  [F12] Lineup  [Tab] Info"
 	if is_instance_valid(_cpu_lanes):
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:

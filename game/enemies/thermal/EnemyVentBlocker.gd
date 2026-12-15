@@ -14,7 +14,8 @@ func _ready() -> void:
 	super()
 	Thermal.forge(self)
 	add_child(markers)
-	_seek()
+	if not has_meta("lineup"):
+		_seek()
 	_update_visuals()
 
 
