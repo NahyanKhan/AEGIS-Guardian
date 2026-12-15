@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/thermal/EnemyHeatImp.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "heat_imp"
+display_name = "HEAT IMP"
+role = "grunt"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Leela.gltf"
+visual_scale = 0.75
+faction_id = "drone"
+primary_color = Color(0.16863, 0.17647, 0.2, 1)
+accent_color = Color(1, 0.33333, 0, 1)
+max_hp = 35.0
+move_speed = 6.5
+attack_damage = 8.0
+heavy_damage = 8.0
+telegraph_time = 0.34
+abilities = PackedStringArray("Singe", "Ember Trail")
+extra_params = {"reach": 1.6}

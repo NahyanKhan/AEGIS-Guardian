@@ -612,6 +612,108 @@ func _showdown_test(key: Key) -> void:
 				$Wave.add_child(unit)
 
 
+const Thermal := preload("res://game/enemies/thermal/ThermalMarkerHelper.gd")
+const FAN_POINTS := [Vector3(-5,0,10), Vector3(5,0,10), Vector3(0,0,-10)]
+var _chamber: Node3D
+var _thermal: Thermal
+
+
+func _toggle_chamber() -> void:
+	if is_instance_valid(_chamber):
+		remove_child(_chamber)
+		_chamber.queue_free()
+		_chamber = null
+		_thermal = null
+		return
+	_chamber = Node3D.new()
+	_chamber.name = "ThermalChamber"
+	add_child(_chamber)
+	_thermal = Thermal.new()
+	_chamber.add_child(_thermal)
+	var steel := Thermal.Parts.material(Color("4b6075"), false)
+	for i in FAN_POINTS.size():
+		var point := Marker3D.new()
+		point.name = "fan_tower_%d" % (i + 1)
+		point.position = FAN_POINTS[i]
+		point.add_to_group("fan_tower")
+		_chamber.add_child(point)
+		point.set_meta("restarted", false)
+		Thermal.Parts.ring(point, 1.65, Thermal.GOLD).name = "Rim"
+		Thermal.Parts.ring(point, 0.45, Thermal.HOT)
+		var rotor := Node3D.new()
+		rotor.name = "Rotor"
+		point.add_child(rotor)
+		for blade in 8:
+			var angle := TAU * blade / 8.0
+			var pos := Vector3(0,0.035,0.91).rotated(Vector3.UP, angle)
+			var fin := Thermal.Parts.plate(rotor, pos, Vector3(0.34,0.04,1.04), steel)
+			fin.rotation.y = angle + 0.23
+		Thermal.Parts.caption(point, Vector3.UP * 3.35, "FAN %d" % (i+1)).name = "Status"
+	var lava := Marker3D.new()
+	lava.name = "lava_zone_1"
+	lava.add_to_group("lava_zone")
+	lava.position = Vector3(0,0,5)
+	_chamber.add_child(lava)
+	Thermal.Parts.ring(lava, 2.0, Thermal.HOT)
+	var glow := Thermal.Parts.material(Thermal.HOT)
+	for i in range(-3,4):
+		var width := 2.0 * sqrt(3.6 - i*i*0.25)
+		Thermal.Parts.plate(lava, Vector3(0,0.025,i*0.5), Vector3(width,0.02,0.28), glow)
+	Thermal.Parts.caption(lava, Vector3.UP * 0.42, "[▲ LAVA]")
+	$CombatHUD.toast("THERMAL CHAMBER   /   [END] RESTART NEARBY FAN")
+
+
+func _thermal_test(key: Key) -> void:
+	if key == KEY_HOME:
+		_toggle_chamber()
+		return
+	if not is_instance_valid(_chamber):
+		_toggle_chamber()
+	if key == KEY_PAGEDOWN:
+		_spawn_boss("boss_thermal")
+	elif key == KEY_PAGEUP:
+		if factory.active_count() + 5 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("NEED 5 OPEN SLOTS   /   [7] CLEAR")
+			return
+		for point in FAN_POINTS + [Vector3(-3,0,2), Vector3(3,0,2)]:
+			var kind := "vent_blocker" if point in FAN_POINTS else "heat_imp"
+			var unit := factory.spawn(kind, $Wave.to_local(to_global(point))) as Enemy
+			if unit:
+				unit.debug_tag = _tags
+				$Wave.add_child(unit)
+	else:
+		var fan := _thermal.get_nearest_marker(player.global_position, "fan_tower")
+		if not fan or player.global_position.distance_to(fan.global_position) > 3.5:
+			$CombatHUD.toast("MOVE WITHIN 3.5 M OF A FAN")
+		elif fan.get_meta("restarted", false):
+			$CombatHUD.toast("FAN ALREADY ONLINE")
+		elif _thermal.is_fan_blocked(fan):
+			$CombatHUD.toast("FAN BLOCKED   /   USE HEAVY OR ARC SURGE")
+		else:
+			Thermal.restart(fan)
+			var rim: MeshInstance3D = fan.get_node("Rim")
+			rim.material_override.albedo_color = Thermal.COOL
+			rim.material_override.emission = Thermal.COOL
+			$CombatHUD.toast("FAN RESTARTED   /   COOLING ONLINE")
+
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_thermal) or not is_instance_valid(player):
+		return
+	for fan in _thermal.get_fan_towers():
+		var label: Label3D = fan.get_node("Status")
+		var status := "[END] RESTART"
+		if fan.get_meta("restarted", false):
+			fan.get_node("Rotor").rotate_y(delta * 4.0)
+			status = "[✓ ONLINE]"
+		elif _thermal.is_fan_blocked(fan):
+			status = "[▲ BLOCKED]"
+		label.text = "FAN %s   %s" % [str(fan.name).get_slice("_", 2), status]
+	for lava in _thermal.get_lava_zones():
+		if lava.global_position.distance_squared_to(player.global_position) <= 4.0:
+			Thermal.burn(player, lava)
+
+
 const HUD_QUESTION := "Do you consent to play?"
 const SAMPLE_METERS := {"HEAT": [98,100], "MEMORY": [77,100], "FRAME RATE (FPS)": [54,60]}
 var _showcase := false
@@ -688,6 +790,9 @@ func _input(event: InputEvent) -> void:
 			KEY_SEMICOLON, KEY_APOSTROPHE, KEY_SLASH:
 				_vault_test(event.keycode)
 				get_viewport().set_input_as_handled()
+			KEY_HOME, KEY_PAGEUP, KEY_PAGEDOWN, KEY_END:
+				_thermal_test(event.keycode)
+				get_viewport().set_input_as_handled()
 			KEY_MINUS, KEY_EQUAL, KEY_BACKSLASH:
 				_showdown_test(event.keycode)
 				get_viewport().set_input_as_handled()
@@ -756,7 +861,7 @@ func _process(delta: float) -> void:
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
 		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
-	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core"] and boss.hp > 0:
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal"] and boss.hp > 0:
 		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
@@ -804,6 +909,7 @@ func _process(delta: float) -> void:
 	panel.text += "\nGPU   [ Rig   |   ] Squad   |   . Frame Dropper"
 	panel.text += "\nNPU   ; Vault   |   ' Squad   |   / The Mirror"
 	panel.text += "\nF9 / Backquote   HUD preview   |   F10 / Insert   Prompt"
+	panel.text += "\nTHERMAL   Home Rig | PgUp Squad | PgDn Boss | End Fan"
 	panel.text += "\nFINAL   - Rig   |   = Duo   |   \\ Cloud Core"
 	if is_instance_valid(boss) and boss.enemy_type == "boss_mirror":
 		panel.text += "\nF2 unlock   G energy   C Neural Sense"
