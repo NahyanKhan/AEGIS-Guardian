@@ -29,10 +29,50 @@ var _muted := false
 var _buffers := {}
 var _voices: Array[AudioStreamPlayer] = []
 var _next := 0
+var story_facts: Dictionary = {}
+var _caption: Label
+var _caption_timer: Timer
+
+
+func _load_story() -> void:
+	var catalog := JSON.new()
+	if catalog.parse(FileAccess.get_file_as_string("res://game/audio/story_facts.json")) != OK or not catalog.data is Dictionary:
+		push_error("Invalid story catalog")
+		return
+	story_facts = catalog.data
+	var layer := CanvasLayer.new()
+	layer.layer = 60
+	add_child(layer)
+	_caption = Label.new()
+	layer.add_child(_caption)
+	_caption.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_caption.offset_left = -480
+	_caption.offset_right = 480
+	_caption.offset_top = -210
+	_caption.offset_bottom = -90
+	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_caption.add_theme_font_size_override("font_size", 25)
+	_caption.add_theme_constant_override("outline_size", 8)
+	_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption.hide()
+	_caption_timer = Timer.new()
+	_caption_timer.one_shot = true
+	_caption_timer.ignore_time_scale = true
+	add_child(_caption_timer)
+	_caption_timer.timeout.connect(_caption.hide)
+
+
+func show_story(line: String, seconds: float) -> void:
+	_caption.text = line
+	_caption.show()
+	_caption_timer.start(seconds)
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_story()
 	for cue in CUES:
 		_buffers[cue] = _synthesize(CUES[cue])
 	for i in 8:

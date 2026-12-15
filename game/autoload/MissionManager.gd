@@ -27,6 +27,9 @@ var _text := ""
 var _factory_wave := false
 var _narrator := HTTPRequest.new()
 var _narrator_url := ""
+var _story_http := HTTPRequest.new()
+var _story_queue: Array[String] = []
+var _story_busy := false
 
 
 func _ready() -> void:
@@ -35,9 +38,91 @@ func _ready() -> void:
 	_narrator.timeout = config.narrate_timeout_ms / 1000.0
 	_narrator.request_completed.connect(_on_radio_reply)
 	add_child(_narrator)
+	_story_http.timeout = 2.4
+	_story_http.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_story_http)
+	_bind_story.call_deferred()
 	var events := get_node_or_null("/root/GameEvents")
 	if events and events.has_signal("enemy_defeated"):
 		events.connect("enemy_defeated", _on_enemy_defeated)
+
+
+func _bind_story() -> void:
+	var progress := get_node("/root/Progress")
+	progress.component_unlocked.connect(func(id: String): request_story("unlock_" + id))
+	progress.side_mission_completed.connect(func(id: String): request_story("side_" + id))
+	var loader := get_node("/root/LevelLoader")
+	loader.map_loaded.connect(func(id: String): _story_map(id, loader.get_current_map_node()))
+	get_tree().scene_changed.connect(_standalone_story)
+	_standalone_story()
+
+
+func _standalone_story() -> void:
+	var scene := get_tree().current_scene
+	if scene and not scene.has_meta("managed"):
+		var registry: Dictionary = get_node("/root/LevelLoader").map_registry
+		var id: Variant = registry.find_key(scene.scene_file_path)
+		if id != null:
+			_story_map(id, scene)
+
+
+func _story_map(id: String, scene: Node) -> void:
+	if not scene or scene.has_meta("story_bound"):
+		return
+	scene.set_meta("story_bound", true)
+	if id == "level_3_npu" and not get_node("/root/Progress").secret_unlocked:
+		request_story("secret_reveal")
+		scene.connect("secret_reveal_accepted", request_story.bind(id), CONNECT_ONE_SHOT)
+		return
+	if id == "level_4_final":
+		scene.connect("fake_ending", request_story.bind("fake_ending"))
+		scene.connect("level_completed", _story_ending)
+	if id == "hub":
+		scene.connect("board_flip_started", request_story.bind("board_flip_ending"))
+		if get_node("/root/Progress").is_unlocked("final"):
+			return
+	if not id.begins_with("side_"):
+		request_story(id)
+
+
+func _story_ending(_id: String, success: bool) -> void:
+	if success:
+		request_story("true_resolution")
+
+
+func request_story(key: String) -> void:
+	var audio := get_node("/root/AudioManager")
+	if not audio.story_facts.has(key):
+		return
+	_story_queue.append(key)
+	if _story_busy:
+		return
+	_story_busy = true
+	while not _story_queue.is_empty():
+		var next: String = _story_queue.pop_front()
+		var entry: Dictionary = audio.story_facts[next]
+		var payload := {
+			"story_key": next, "event_type": entry.event, "mission_id": int(entry.mission_id),
+			"player_hp_pct": 100, "active_enemies": 0, "predicted_threat": "story",
+		}
+		var line: String = entry.line
+		var err := _story_http.request(_narrator_url, ["Content-Type: application/json"],
+				HTTPClient.METHOD_POST, JSON.stringify(payload))
+		if err == OK:
+			var reply: Array = await _story_http.request_completed
+			if reply[0] == HTTPRequest.RESULT_SUCCESS and reply[1] == 200:
+				var response := JSON.new()
+				var bytes: PackedByteArray = reply[3]
+				if response.parse(bytes.get_string_from_utf8()) == OK and response.data is Dictionary:
+					var candidate: Variant = response.data.get("text")
+					# Older servers lack the VB12 filter flag. Keep the local line.
+					if response.data.get("fallback") == false and candidate is String and not candidate.strip_edges().is_empty():
+						line = candidate
+		var seconds := clampf(line.length() / 18.0, 2.8, 6.0)
+		audio.show_story(line, seconds)
+		radio_callout.emit(line)
+		await get_tree().create_timer(seconds, true, false, true).timeout
+	_story_busy = false
 
 
 func _forward(event: String, args: Array) -> void:

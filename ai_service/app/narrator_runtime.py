@@ -148,6 +148,12 @@ class NarratorRuntime:
                 f"threat {predicted_threat}.\n"
                 f"Report: {event_type.replace('_', ' ')}. {context}\nCallout:"
             )
+            if predicted_threat == "story":
+                prompt = (
+                    "As Guardian radio, retell only this fact in a punchy English line. "
+                    "Keep the location and meaning. No numbers, specs, brands or labels. "
+                    f"Report: {context}\nCallout:"
+                )
             result = self._pipe.generate(
                 [prompt], max_new_tokens=self.config["narrator_max_new_tokens"], do_sample=False
             )
