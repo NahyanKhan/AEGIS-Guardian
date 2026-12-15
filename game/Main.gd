@@ -3,7 +3,9 @@ extends Node
 const MENU = preload("res://game/menus/MainMenu.tscn")
 const PAUSE = preload("res://game/menus/PauseMenu.tscn")
 const RESULT = preload("res://game/menus/MissionResult.tscn")
-const ARENA = preload("res://game/world/NeonCityArena.tscn")
+const LOCAL_ARENA := "res://game/world/IntelUltraArena.tscn"
+const CLASSIC_ARENA := "res://game/world/NeonCityArena.tscn"
+const OPENING = preload("res://game/cinematics/OpeningCinematic.tscn")
 const PLAYER_PATH := "res://Player.tscn"
 const HUD_PATH := "res://game/ui/CombatHUD.tscn"
 const ALLY_PATH := "res://game/allies/AllyLegacy.tscn"
@@ -52,14 +54,39 @@ func _leave_arena() -> void:
 
 func _menu() -> void:
 	_leave_arena()
+	if LevelLoader.get_current_map_node():
+		MissionManager.stop_campaign_story()
+		await LevelLoader.unload_current_map()
 	var menu := _show(MENU)
 	menu.connect("selected", _start)
+	menu.connect("campaign_selected", _campaign)
+
+
+func _campaign() -> void:
+	if Progress.intro_watched:
+		_hub()
+	else:
+		_layer.layer = 50 # Keep the radio captions above the briefing.
+		_show(OPENING).connect("cinematic_finished", _hub, CONNECT_ONE_SHOT)
+
+
+func _hub() -> void:
+	_layer.layer = 100
+	get_tree().paused = false
+	_clear_screen()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var current := LevelLoader.get_current_map_node()
+	if LevelLoader.current_map_id == "level_4_final" and current:
+		current.call("_hub")
+	else:
+		LevelLoader.go_to("hub")
 
 
 func _start(id: int) -> void:
 	_leave_arena()
 	_mission_id = id
-	_arena = ARENA.instantiate()
+	var scene: PackedScene = load(LOCAL_ARENA if ResourceLoader.exists(LOCAL_ARENA) else CLASSIC_ARENA)
+	_arena = scene.instantiate()
 	_arena.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_arena.set_meta("managed", true)
 	if ResourceLoader.exists(PLAYER_PATH):
@@ -90,7 +117,9 @@ func _start(id: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not _arena or not event.is_action_pressed("pause"):
+	if LevelLoader.is_loading or not event.is_action_pressed("pause"):
+		return
+	if not _arena and not LevelLoader.get_current_map_node():
 		return
 	get_viewport().set_input_as_handled()
 	if not _screen:
@@ -99,6 +128,7 @@ func _input(event: InputEvent) -> void:
 		pause.connect("resume", _resume)
 		pause.connect("retry", _retry)
 		pause.connect("menu", _menu)
+		pause.connect("hub", _hub)
 
 
 func _resume() -> void:

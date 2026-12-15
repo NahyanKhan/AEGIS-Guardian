@@ -1,6 +1,7 @@
 extends Node3D
 
 signal level_completed(level_id: String, success: bool)
+signal fake_ending()
 
 const ID := "level_4_final"
 const DATA := "res://game/missions/data/level_4_final.json"
@@ -285,6 +286,7 @@ func play_villains_reboot_free() -> void:
 		var reboot := create_tween()
 		reboot.tween_property(rival,"position:y",0.85,0.3)
 		reboot.tween_property(rival,"position:y",0.17,0.5)
+	fake_ending.emit()
 	_spawn_wave(2)
 	if _combat_hud and _combat_hud.has_method("toast"):
 		_combat_hud.toast(REBOOT,3.5)

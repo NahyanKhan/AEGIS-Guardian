@@ -1,6 +1,7 @@
 extends Control
 
 signal selected(id: int)
+signal campaign_selected()
 
 const DATA = preload("res://game/missions/mission_data.gd")
 const GOLD := Color("f5e618")
@@ -17,7 +18,14 @@ func _ready() -> void:
 	_face.font_names = PackedStringArray(["Arial Black", "Arial"])
 	_label("AEGIS", 138, 155, 152, PAPER, true)
 	_label("G U A R D I A N    P R O T O C O L", 149, 347, 28, GOLD, true)
-	_label("SELECT MISSION", 149, 467, 19, MUTED, true)
+	var play := _button("PLAY: UNLOCK PROTOCOL (v3)", 146, 516, 736, 118, campaign_selected.emit)
+	play.name = "PlayCampaign"
+	var classic := _button("Classic Arena (v2)", 146, 652, 736, 90, _classic.bind(true))
+	classic.name = "ClassicArena"
+	var reset := _button("Reset v3 Progress", 146, 760, 736, 76, _confirm_reset)
+	reset.name = "ResetProgress"
+	var back := _button("‹  Back", 146, 423, 200, 68, _classic.bind(false))
+	back.name = "Back"
 	for id in range(1, 4):
 		var mission: Dictionary = DATA.MISSIONS[id]
 		var y := 516 + (id - 1) * 136
@@ -34,8 +42,7 @@ func _ready() -> void:
 				label.modulate = INK if active else Color.WHITE
 		for event in [button.focus_entered, button.focus_exited, button.mouse_entered, button.mouse_exited]:
 			event.connect(update)
-		if id == 1:
-			button.grab_focus()
+	_classic(false)
 	_audio_button = _button("", 146, 963, 236, 65, _toggle_audio)
 	_audio_text()
 	_button("Quit", 402, 963, 154, 65, get_tree().quit)
@@ -48,6 +55,36 @@ func _ready() -> void:
 	add_child(timer)
 	timer.start()
 	_poll()
+
+
+func _classic(enabled: bool) -> void:
+	$PlayCampaign.visible = not enabled
+	$ClassicArena.visible = not enabled
+	$ResetProgress.visible = not enabled and (Progress.unlocked.values().has(true) or Progress.sides_done.values().has(true) or Progress.secret_unlocked)
+	$Back.visible = enabled
+	for id in range(1, 4):
+		get_node("Mission%d" % id).visible = enabled
+	if enabled:
+		$Mission1.grab_focus()
+	else:
+		$PlayCampaign.grab_focus()
+
+
+func _confirm_reset() -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Reset v3 Progress"
+	dialog.dialog_text = "Erase all campaign unlocks and replay the opening briefing?"
+	dialog.ok_button_text = "Reset"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		Progress.reset_progress(true)
+		_classic(false)
+	)
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible:
+			dialog.queue_free()
+	)
+	dialog.popup_centered()
 
 
 func _label(text: String, x: float, y: float, pixels: int, tint: Color, bold := false, parent: Node = self) -> Label:

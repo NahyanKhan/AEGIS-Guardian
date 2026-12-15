@@ -1,5 +1,7 @@
 extends Node3D
 
+signal board_flip_started()
+
 const BOARD := preload("res://game/world/maps/hub_board.gd")
 const CHIPS := ["cpu", "gpu", "npu"]
 const PORTS := {"thermal":"Thermal Meltdown", "dust":"Dust Storm", "startup":"Startup Swarm", "battery":"Battery Drain"}
@@ -43,6 +45,21 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_resize)
 	camera.make_current()
 	_find_player.call_deferred()
+	if not progress.pending_reveal_id.is_empty():
+		_sync(progress.pending_reveal_id)
+		if loader.is_loading:
+			loader.map_loaded.connect(_pending_reveal, CONNECT_ONE_SHOT)
+		else:
+			_pending_reveal.call_deferred("hub")
+
+
+func _pending_reveal(id: String) -> void:
+	if id != "hub" or progress.pending_reveal_id.is_empty():
+		return
+	play_unlock_reveal(progress.pending_reveal_id)
+	progress.pending_reveal_id = ""
+	if not progress.save_progress():
+		push_warning("Could not save hub reveal")
 
 
 func get_warmup_resources() -> Array:
@@ -215,6 +232,7 @@ func play_board_flip_ending() -> void:
 	if ending:
 		return
 	ending = true
+	board_flip_started.emit()
 	if _reveal:
 		_reveal.kill()
 	if avatar:

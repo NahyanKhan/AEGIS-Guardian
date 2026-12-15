@@ -64,6 +64,12 @@ func _load_story() -> void:
 	_caption_timer.timeout.connect(_caption.hide)
 
 
+func clear_story() -> void:
+	if _caption_timer:
+		_caption_timer.stop()
+		_caption.hide()
+
+
 func show_story(line: String, seconds: float) -> void:
 	_caption.text = line
 	_caption.show()

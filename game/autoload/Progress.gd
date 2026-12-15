@@ -11,6 +11,7 @@ const SIDES := {"thermal": false, "dust": false, "startup": false, "battery": fa
 var unlocked: Dictionary = COMPONENTS.duplicate()
 var sides_done: Dictionary = SIDES.duplicate()
 var intro_watched: bool = false
+var pending_reveal_id := ""
 var secret_unlocked: bool = false
 var stamps_lit: Dictionary = COMPONENTS.duplicate()
 var reward_chips: int = 0
@@ -61,6 +62,7 @@ func to_dict() -> Dictionary:
 		"unlocked": unlocked.duplicate(),
 		"sides_done": sides_done.duplicate(),
 		"intro_watched": intro_watched,
+		"pending_reveal_id": pending_reveal_id,
 		"secret_unlocked": secret_unlocked,
 		"stamps_lit": stamps_lit.duplicate(),
 		"reward_chips": reward_chips,
@@ -83,6 +85,8 @@ func from_dict(data: Dictionary) -> void:
 	unlocked = _read_flags(COMPONENTS, data.get("unlocked"))
 	sides_done = _read_flags(SIDES, data.get("sides_done"))
 	intro_watched = data.intro_watched if data.get("intro_watched") is bool else false
+	var pending: Variant = data.get("pending_reveal_id", "")
+	pending_reveal_id = pending if pending in ["cpu", "gpu", "npu"] and is_unlocked(pending) else ""
 	secret_unlocked = data.secret_unlocked if data.get("secret_unlocked") is bool else false
 	stamps_lit = _read_flags(COMPONENTS, data.get("stamps_lit", unlocked))
 	var chips: Variant = data.get("reward_chips")
@@ -95,7 +99,9 @@ func reset_progress(save_immediately: bool = false) -> void:
 		_autosave()
 
 
-func save_progress(path: String = SAVE_PATH) -> bool:
+func save_progress(path: String = "") -> bool:
+	if path.is_empty():
+		path = _autosave_path
 	var temp := path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if not file:

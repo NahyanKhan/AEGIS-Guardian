@@ -361,7 +361,10 @@ func _finish(success: bool, message: String) -> void:
 		unit.queue_free()
 	_live.clear()
 	if success:
-		get_node("/root/Progress").unlock("cpu")
+		var campaign := get_node("/root/Progress")
+		if not campaign.is_unlocked("cpu"):
+			campaign.pending_reveal_id = "cpu"
+		campaign.unlock("cpu")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_title.text = message
 	_retry.visible = not success
@@ -369,10 +372,17 @@ func _finish(success: bool, message: String) -> void:
 	_hint.hide()
 	_update_ui()
 	if success:
-		_return.grab_focus()
+		if DisplayServer.get_name() == "headless":
+			_return.grab_focus()
+		else:
+			play_post_win_proof()
 	else:
 		_retry.grab_focus()
 	level_completed.emit(ID,success)
+
+
+func play_post_win_proof() -> void:
+	preload("res://game/proof/ProofRegistry.gd").present(ID, self, _result, _return)
 
 
 func _hub() -> void:
@@ -420,7 +430,7 @@ func _build_ui() -> void:
 		button.add_theme_font_size_override("font_size",24)
 	_retry.text = "Retry"
 	_retry.pressed.connect(start_level)
-	_return.text = "Return to Hub"
+	_return.text = "Return to Motherboard Hub"
 	_return.pressed.connect(_hub)
 	_result.hide()
 	_update_ui()

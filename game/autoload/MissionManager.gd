@@ -30,6 +30,7 @@ var _narrator_url := ""
 var _story_http := HTTPRequest.new()
 var _story_queue: Array[String] = []
 var _story_busy := false
+var _story_generation := 0
 
 
 func _ready() -> void:
@@ -79,7 +80,8 @@ func _story_map(id: String, scene: Node) -> void:
 		scene.connect("level_completed", _story_ending)
 	if id == "hub":
 		scene.connect("board_flip_started", request_story.bind("board_flip_ending"))
-		if get_node("/root/Progress").is_unlocked("final"):
+		var progress := get_node("/root/Progress")
+		if progress.is_unlocked("final") or (scene.has_meta("managed") and progress.intro_watched):
 			return
 	if not id.begins_with("side_"):
 		request_story(id)
@@ -90,6 +92,14 @@ func _story_ending(_id: String, success: bool) -> void:
 		request_story("true_resolution")
 
 
+func stop_campaign_story() -> void:
+	_story_generation += 1
+	_story_queue.clear()
+	_story_busy = false
+	_story_http.cancel_request()
+	get_node("/root/AudioManager").clear_story()
+
+
 func request_story(key: String) -> void:
 	var audio := get_node("/root/AudioManager")
 	if not audio.story_facts.has(key):
@@ -98,6 +108,7 @@ func request_story(key: String) -> void:
 	if _story_busy:
 		return
 	_story_busy = true
+	var generation := _story_generation
 	while not _story_queue.is_empty():
 		var next: String = _story_queue.pop_front()
 		var entry: Dictionary = audio.story_facts[next]
@@ -110,6 +121,8 @@ func request_story(key: String) -> void:
 				HTTPClient.METHOD_POST, JSON.stringify(payload))
 		if err == OK:
 			var reply: Array = await _story_http.request_completed
+			if generation != _story_generation:
+				return
 			if reply[0] == HTTPRequest.RESULT_SUCCESS and reply[1] == 200:
 				var response := JSON.new()
 				var bytes: PackedByteArray = reply[3]
@@ -122,6 +135,8 @@ func request_story(key: String) -> void:
 		audio.show_story(line, seconds)
 		radio_callout.emit(line)
 		await get_tree().create_timer(seconds, true, false, true).timeout
+		if generation != _story_generation:
+			return
 	_story_busy = false
 
 

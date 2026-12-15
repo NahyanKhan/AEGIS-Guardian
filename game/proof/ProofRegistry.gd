@@ -15,3 +15,15 @@ static func create_proof_overlay() -> Node:
 
 static func get_proof_for_level(level_id: String) -> String:
 	return LEVELS.get(level_id,"")
+
+
+static func present(level_id: String, arena: Node, result: Control, back: Button) -> void:
+	result.hide()
+	var overlay := create_proof_overlay()
+	arena.add_child(overlay)
+	overlay.proof_finished.connect(func(_id: String, _data: Dictionary):
+		overlay.queue_free()
+		result.show()
+		back.grab_focus()
+	, CONNECT_ONE_SHOT)
+	overlay.play_proof(get_proof_for_level(level_id), arena)

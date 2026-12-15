@@ -17,7 +17,7 @@ var map_registry: Dictionary = {
 	"side_dust": "res://game/world/maps/side_dust.tscn",
 	"side_startup": "res://game/world/maps/side_startup.tscn",
 	"side_battery": "res://game/world/maps/side_battery.tscn",
-	"intro": "res://game/cinematics/intro.tscn",
+	"intro": "res://game/cinematics/OpeningCinematic.tscn",
 }
 var is_loading := false
 var current_map_node: Node
