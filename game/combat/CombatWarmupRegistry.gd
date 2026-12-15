@@ -8,14 +8,23 @@ const Modes := preload("res://game/powers/PowerModeConfig.gd")
 const Armor := preload("res://game/characters/ArmorAttachments.gd")
 const FX := preload("res://game/vfx/CombatVFX.gd")
 const Visual := preload("res://game/characters/CharacterVisual.tscn")
+const Dust := preload("res://game/enemies/dust/DustMarkerHelper.gd")
+const Battery := preload("res://game/enemies/battery/BatteryMarkerHelper.gd")
+const Parts := preload("res://game/enemies/cpu/LaneMarkerHelper.gd")
 const ROSTERS := {
 	"cpu": ["thread_mite", "load_crusher", "interrupt_imp", "boss_bottleneck"],
 	"gpu": ["pixel_swarm", "polygon_brute", "shader_wisp", "boss_frame_dropper"],
 	"npu": ["echo_drone", "pattern_warden", "cloud_leech", "boss_mirror"],
-	"final": ["villain_blaze", "villain_venom", "boss_cloud_core"],
+	"final": ["villain_blaze", "villain_venom", "villain_ghost", "boss_cloud_core"],
 	"thermal": ["heat_imp", "vent_blocker", "boss_thermal"],
+	"dust": ["dust_bunny", "lint_golem", "boss_clog"],
+	"startup": ["bloat_slime", "tray_hoarder", "boss_hydra"],
+	"battery": ["drain_wraith", "brightness_beast", "boss_vampire"],
 }
 const ALIASES := {
+	"side_dust": "dust", "dust_storm": "dust",
+	"side_startup": "startup", "startup_swarm": "startup",
+	"side_battery": "battery", "battery_drain": "battery",
 	"level1": "cpu", "level1_cpu": "cpu", "core_complex": "cpu",
 	"level2": "gpu", "level2_gpu": "gpu", "render_forge": "gpu",
 	"level3": "npu", "level3_npu": "npu", "neural_vault": "npu",
@@ -62,6 +71,15 @@ static func _effect_samples() -> Dictionary:
 		var beam := BoxMesh.new()
 		beam.size = Vector3(0.1, 2, 0.1)
 		_extras.cable = [beam, Armor.glass(Kit.PALETTES.cloud[1], 0.9)]
+		var stand := Node3D.new()
+		var pile := Dust.tuft(stand,Vector3.ZERO,Vector3.ONE,Dust.finish(Dust.SAND))
+		var siphon := Battery.beam(stand)
+		var warning := Parts.ring(stand,6.0,Color("7df9ff"))
+		_extras.dust_pile = [pile.mesh,pile.material_override]
+		_extras.siphon_beam = [siphon.mesh,siphon.material_override]
+		_extras.disruptor_ring = [warning.mesh,warning.material_override]
+		_extras.autostart_node = [BoxMesh.new(),Battery.finish(Color("f59e0b"),true)]
+		stand.free()
 	return _effects.duplicate()
 
 
@@ -89,6 +107,15 @@ static func get_warmup_entries(map_id: String = "all") -> Dictionary:
 		result.map_effects.lava_wave = _extras.lava_wave
 	if "boss_cloud_core" in types:
 		result.map_effects.cable = _extras.cable
+		result.map_effects.disruptor_ring = _extras.disruptor_ring
+	if "boss_clog" in types:
+		result.map_effects.dust_pile = _extras.dust_pile
+		result.map_effects.air_blast = Dust.wind
+	if "boss_hydra" in types:
+		result.map_effects.autostart_node = _extras.autostart_node
+	if "boss_vampire" in types:
+		result.map_effects.siphon_beam = _extras.siphon_beam
+		result.map_effects.glare_overlay = Color(1.0,0.93,0.68,0.56)
 	result.power_visual = Visual
 	result.power_modes = Modes.COMPONENTS.duplicate()
 	if "pixel_swarm" in types:
@@ -159,7 +186,7 @@ static func _common(stage: Node3D, entries: Dictionary) -> void:
 		var mesh := MeshInstance3D.new()
 		mesh.mesh = box
 		mesh.material_override = entries.materials[i]
-		mesh.position = Vector3(i * 2 - 20, -16, 0)
+		mesh.position = Vector3((i % 16) * 2 - 15, -14 - floorf(i/16.0)*1.8, 0)
 		stage.add_child(mesh)
 	var x := -24.0
 	for sample: Array in entries.vfx.values():
@@ -219,6 +246,17 @@ static func run_warmup(host: Node3D, map_id: String = "all") -> Dictionary:
 				stage.add_child(swarm)
 		for key: String in entries.map_effects:
 			if _done.has(key):
+				continue
+			if key == "air_blast":
+				Dust.wind(stage,Vector3(-5,0,3),Vector3.FORWARD,6.0,0.65)
+				result.vfx_warmed += 1
+				continue
+			if key == "glare_overlay":
+				var veil := ColorRect.new()
+				veil.color = entries.map_effects[key]
+				veil.size = Vector2(16,16)
+				viewport.add_child(veil)
+				result.vfx_warmed += 1
 				continue
 			var mesh := MeshInstance3D.new()
 			mesh.mesh = entries.map_effects[key][0]

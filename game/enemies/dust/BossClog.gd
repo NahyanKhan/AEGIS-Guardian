@@ -22,7 +22,8 @@ func _ready() -> void:
 	add_child(_dust)
 	_filter()
 	boss_phase_changed.connect(_phase)
-	_meter()
+	if not has_meta("lineup"):
+		_meter()
 	_update_visuals()
 
 

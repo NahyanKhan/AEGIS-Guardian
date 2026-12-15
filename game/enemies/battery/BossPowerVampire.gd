@@ -19,7 +19,8 @@ func _ready() -> void:
 	boss_phase_changed.connect(_phase)
 	markers.activated.connect(sync_pads)
 	_build_wings()
-	markers.display()
+	if not has_meta("lineup"):
+		markers.display()
 	_update_visuals()
 
 

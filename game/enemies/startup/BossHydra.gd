@@ -15,11 +15,13 @@ var _pressure := 0.0
 func _ready() -> void:
 	super()
 	add_child(markers)
-	add_to_group("startup_hydras")
+	if not has_meta("lineup"):
+		add_to_group("startup_hydras")
 	boss_phase_changed.connect(_phase)
 	_build_heads()
 	active_nodes = markers.get_active_count()
-	markers.display()
+	if not has_meta("lineup"):
+		markers.display()
 	_update_visuals()
 
 

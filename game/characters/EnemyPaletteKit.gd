@@ -5,6 +5,10 @@ const Definition := preload("res://game/enemies/EnemyDef.gd")
 # Each row is shell, luminous accent, secondary trim. The two linked
 # villains use a two - tone finish, with their own shell repeated as trim.
 const PALETTES := {
+	"dust": [Color("8c8984"), Color("5eead4"), Color("c4a47c")],
+	"startup": [Color("14b8a6"), Color("a3e635"), Color("f59e0b")],
+	"battery": [Color("2e1f47"), Color("facc15"), Color("e11d48")],
+	"ghost": [Color("f4f7fa"), Color("7df9ff"), Color("a8b5c4")],
 	"cpu": [Color("e8f4ff"), Color("00c7fd"), Color("1b2a3a")],
 	"gpu": [Color("2a2e38"), Color("00e5ff"), Color("e040fb")],
 	"npu": [Color("1a1026"), Color("ff2a6d"), Color("9d4edd")],
@@ -45,7 +49,7 @@ static func get_cached_materials() -> Array[Material]:
 		var colors: Array = PALETTES[level]
 		_finish(colors[0])
 		_finish(colors[1], true)
-		_finish(colors[2], level in ["gpu", "npu", "cloud", "thermal"])
+		_finish(colors[2], level in ["gpu", "npu", "cloud", "thermal", "startup"])
 	_voxel_material()
 	var result: Array[Material] = []
 	result.assign(_materials.values())
@@ -94,10 +98,13 @@ static func voxel_mesh() -> Mesh:
 func build(unit: Node3D, def: Definition) -> void:
 	_unit = unit
 	_level = def.visual_tags[0]
-	_shell = _finish(def.primary_color)
-	_lit = _finish(def.accent_color, true)
-	_trim = _finish(PALETTES[_level][2], _level in ["gpu", "npu", "cloud", "thermal"])
-	for field in ["_core", "_shield", "_veins", "_heart"]:
+	var tier_two := _level in ["dust", "startup", "battery", "ghost"]
+	_shell = _finish(PALETTES[_level][0] if tier_two else def.primary_color)
+	_lit = _finish(PALETTES[_level][1] if tier_two else def.accent_color, true)
+	if "_heads" in unit:
+		_live.append_array(unit.get("_heads"))
+	_trim = _finish(PALETTES[_level][2], _level in ["gpu", "npu", "cloud", "thermal", "startup"])
+	for field in ["_core", "_shield", "_veins", "_heart", "_sun"]:
 		if field in unit and unit.get(field) is StandardMaterial3D:
 			_live.append(unit.get(field))
 	if "voxels" in def.visual_tags:
@@ -112,6 +119,12 @@ func build(unit: Node3D, def: Definition) -> void:
 	if "diamond" in def.visual_tags:
 		_wisp(unit.get("prism"))
 		return
+	if "bloat_slime" in def.visual_tags:
+		var body: Node3D = unit.get("_body")
+		_refinish(body)
+		for s: int in [-1,1]:
+			_part(body,Vector3(s*0.86,0.73,0),Vector3(0.36,0.52,0.45),_trim,-s*34,"fin")
+		return
 	var rig: Node3D = unit.get("animator").get_parent()
 	_skeleton = rig.find_children("*", "Skeleton3D", true, false)[0]
 	_refinish(rig)
@@ -122,6 +135,7 @@ func build(unit: Node3D, def: Definition) -> void:
 		"npu": _npu(style)
 		"blaze", "venom": _villain(style)
 		"thermal": _thermal(style)
+		"dust", "startup", "battery", "ghost": _tier_two(style)
 	unit.get_node("Tag").position.y += 0.48 if def.role == "boss" else 0.27
 
 
@@ -129,10 +143,20 @@ func _paint(old: Material) -> Material:
 	if old in _live or not old is StandardMaterial3D:
 		return old
 	var color: Color = old.albedo_color
+	if _level == "startup" and color.r > color.g:
+		return _trim
+	if _level == "battery" and color.r > 0.8 and color.b > 0.6 and not old.emission_enabled:
+		return old
 	if old.emission_enabled:
 		if (_level == "gpu" and color.r > color.g) or (_level == "npu" and color.b > color.r):
 			return _trim
 		return _lit
+	if _level == "dust" and color.r > color.b + 0.1:
+		return _trim
+	if _level == "ghost" and (color.s > 0.2 or color.v > 0.99):
+		return _trim
+	if _level == "battery" and color.r > color.b*1.3:
+		return _trim
 	if _level == "cpu":
 		return _trim if color.v < 0.37 else _shell
 	if _level in ["blaze", "venom"]:
@@ -332,3 +356,47 @@ func _thermal(style: String) -> void:
 					_part(shoulder, at + Vector3.FORWARD * 0.41, Vector3(0.16, height * 0.91, 0.06), veins, -s*(42 - 17 * i), "fin")
 				_part(back, Vector3(s * 0.53, 0.62, 0.55), Vector3(0.37, 1.84, 0.44), _shell, -15 * s)
 				_part(back, Vector3(s * 0.77, 1.51, 0.55), Vector3(0.31, 0.14, 0.38), veins, -15 * s)
+
+
+# Rigid additions use the animated skeleton's rest axes. Mutable phase
+# materials and the Golem's removable parent stay owned by the fighter.
+func _tier_two(style: String) -> void:
+	var chest := _joint("Chest")
+	var head := _joint("Head")
+	for s: int in [-1,1]:
+		match style:
+			"dust_bunny":
+				for i in 3:
+					_part(head,Vector3(s*0.22,0.06-i*0.054,-0.19),Vector3(0.46,0.023,0.04),_trim,s*(16-i*13))
+				_part(head,Vector3(s*0.12,0.09,-0.23),Vector3(0.08,0.095,0.06),_lit,0,"hex")
+			"lint_golem":
+				var pad: Node3D = _unit.get("_shell")[0 if s < 0 else 1]
+				for i in 3:
+					_part(pad,Vector3(s*(0.42+i*0.17),0.48,0),Vector3(0.15,0.46-i*0.08,0.63),_trim,-s*18,"fin")
+			"boss_clog":
+				for i in 3:
+					_part(chest,Vector3(s*1.04,0.35-i*0.34,0.16),Vector3(1.38,0.23,0.66),_trim,s*22,"fin")
+					_part(chest,Vector3(s*1.37,0.5-i*0.34,-0.19),Vector3(0.45,0.055,0.06),_lit,s*22)
+			"tray_hoarder":
+				for i in 3:
+					_part(chest,Vector3(s*0.5,0.56+i*0.16,0.36+i*0.15),Vector3(0.84,0.13,0.38),_shell)
+					_part(chest,Vector3(s*0.76,0.56+i*0.16,0.16+i*0.15),Vector3(0.2,0.07,0.05),_trim)
+			"boss_hydra":
+				for i in 3:
+					_part(_joint("LowerArm",s),Vector3(s*0.39,-0.05-i*0.28,0),Vector3(0.53,0.4,0.35),_lit,-s*48,"fin")
+			"drain_wraith":
+				_part(chest,Vector3(s*0.33,-0.24,0.23),Vector3(0.22,1.04,0.17),_trim,s*31,"fin",22)
+				_part(head,Vector3(s*0.12,0.18,0.08),Vector3(0.12,0.46,0.18),_shell,-s*21,"fin",30)
+			"brightness_beast":
+				var fist := _joint("LowerArm",s)
+				_part(fist,Vector3(0,-0.18,0),Vector3(0.74,0.88,0.68),_shell,0,"hex")
+				_part(fist,Vector3(0,-0.18,-0.37),Vector3(0.42,0.42,0.08),_lit,45)
+			"boss_vampire":
+				_part(chest,Vector3(s*0.58,-0.45,0.3),Vector3(0.48,1.52,0.24),_trim,s*24,"fin",22)
+				_part(chest,Vector3(s*0.88,-0.34,0.4),Vector3(0.3,1.29,0.18),_shell,s*38,"fin",26)
+			"vanes":
+				_part(chest,Vector3(s*0.54,0.29,0.17),Vector3(0.29,1.14,0.23),_trim,-s*46,"fin",18)
+				_part(chest,Vector3(s*0.61,0.34,0.015),Vector3(0.067,0.76,0.06),_lit,-s*46,"fin",18)
+				_part(head,Vector3(s*0.2,0.22,0.06),Vector3(0.095,0.57,0.16),_shell,-s*23,"fin",36)
+				_part(_joint("LowerArm",s),Vector3(s*0.24,-0.29,0),Vector3(0.11,0.89,0.25),_lit,s*16,"fin")
+

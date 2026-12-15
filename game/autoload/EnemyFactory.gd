@@ -22,6 +22,7 @@ const BUILTIN_DEFS := [
 	preload("res://game/enemies/defs/boss_thermal.tres"),
 	preload("res://game/enemies/defs/villain_blaze.tres"),
 	preload("res://game/enemies/defs/villain_venom.tres"),
+	preload("res://game/enemies/defs/villain_ghost.tres"),
 	preload("res://game/enemies/defs/boss_cloud_core.tres"),
 	preload("res://game/enemies/defs/echo_drone.tres"),
 	preload("res://game/enemies/defs/pattern_warden.tres"),

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/final/VillainGhost.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "villain_ghost"
+display_name = "GHOST LINK"
+role = "villain"
+weak_to_mode = "npu"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Stan.gltf"
+visual_scale = 1.2
+faction_id = "overmind"
+primary_color = Color(0.956863, 0.968627, 0.980392, 1)
+accent_color = Color(0.490196, 0.976471, 1, 1)
+visual_tags = PackedStringArray("ghost", "vanes")
+max_hp = 240.0
+move_speed = 6.8
+attack_damage = 12.0
+heavy_damage = 12.0
+telegraph_time = 0.36
+abilities = PackedStringArray("Phase Strike", "Phase Blink", "Mode Disruptor")
+extra_params = {"reach": 1.95}

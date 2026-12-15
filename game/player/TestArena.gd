@@ -197,6 +197,7 @@ func _on_charge(_saboteur: CharacterBody3D, pos: Vector3) -> void:
 
 
 func _clear_wave() -> void:
+	player.powers.clear_mode_disable()
 	for enemy in $Wave.get_children():
 		enemy.queue_free()
 	_order = -1
@@ -566,8 +567,8 @@ func _vault_test(key: Key) -> void:
 			$Wave.add_child(factory.spawn(kind, lineup[kind]))
 
 
-func _showdown_test(key: Key) -> void:
-	if key == KEY_MINUS and is_instance_valid(_showdown):
+func _showdown_test(key: Key, with_ghost := false) -> void:
+	if not with_ghost and key == KEY_MINUS and is_instance_valid(_showdown):
 		remove_child(_showdown)
 		_showdown.queue_free()
 		_showdown = null
@@ -600,7 +601,15 @@ func _showdown_test(key: Key) -> void:
 			FinalMarkers.Parts.plate(port, Vector3(0,-4,0), Vector3(0.56,8,0.56), metal)
 			FinalMarkers.Parts.plate(port, Vector3(0,-0.2,0), Vector3(0.72,0.4,0.72), neon)
 			FinalMarkers.Parts.ring(port, 0.7, Color("fb4574"))
-	if key == KEY_BACKSLASH:
+	if with_ghost:
+		var trio := key == KEY_EQUAL
+		if factory.active_count() + (3 if trio else 1) > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("WAVE FULL   /   [7] CLEAR")
+			return
+		if trio:
+			_showdown_test(KEY_EQUAL)
+		$Wave.add_child(factory.spawn("villain_ghost", $Wave.to_local(to_global(Vector3(0,0,7)))))
+	elif key == KEY_BACKSLASH:
 		_spawn_boss("boss_cloud_core")
 	elif key == KEY_EQUAL:
 		if factory.active_count() + 2 > Factory.MAX_ACTIVE_ENEMIES:
@@ -777,14 +786,8 @@ func _cycle_chips(restore: bool) -> void:
 
 # Keep preview actors out of the live factory, physics world and hostile cap.
 class Lineup extends CanvasLayer:
-	const TITLES := ["Core Complex", "Render Forge", "Neural Vault", "Final Showdown", "Thermal Meltdown"]
-	const ROSTERS := [
-		["thread_mite", "load_crusher", "interrupt_imp", "boss_bottleneck"],
-		["pixel_swarm", "polygon_brute", "shader_wisp", "boss_frame_dropper"],
-		["echo_drone", "pattern_warden", "cloud_leech", "boss_mirror"],
-		["villain_blaze", "villain_venom", "boss_cloud_core"],
-		["heat_imp", "vent_blocker", "boss_thermal"]
-	]
+	const TITLES := ["Core Complex", "Render Forge", "Neural Vault", "Final Showdown", "Thermal Meltdown", "Dust Storm", "Startup Swarm", "Battery Drain"]
+	const ROSTERS := Factory.Warmup.ROSTERS
 	var page := -1
 	var stage := Node3D.new()
 	var actors: Node3D
@@ -849,9 +852,9 @@ class Lineup extends CanvasLayer:
 		add_child(captions)
 		captions.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var cyan := Color("62e6ff")
-		_label("0%d  /  05     •     %s" % [page + 1, TITLES[page].to_upper()], 0.5, 0.045, 24, cyan)
+		_label("0%d  /  08     •     %s" % [page + 1, TITLES[page].to_upper()], 0.5, 0.045, 24, cyan)
 		_label("10 M    /    PAUSED          [F12] Next roster          [Esc] Resume", 0.5, 0.93, 17, cyan)
-		var roster: Array = ROSTERS[page]
+		var roster: Array = ROSTERS[ROSTERS.keys()[page]]
 		for i in roster.size():
 			var def := source.get_def(roster[i])
 			var unit := def.scene.instantiate() as Enemy
@@ -1235,6 +1238,10 @@ func _input(event: InputEvent) -> void:
 	if $CombatHUD/Prompt.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.shift_pressed and event.keycode in [KEY_MINUS, KEY_EQUAL, KEY_UNDERSCORE, KEY_PLUS]:
+			get_viewport().set_input_as_handled()
+			_showdown_test(KEY_MINUS if event.keycode in [KEY_MINUS, KEY_UNDERSCORE] else KEY_EQUAL, true)
+			return
 		if event.shift_pressed and event.keycode in [KEY_7,KEY_8,KEY_9,KEY_0]:
 			get_viewport().set_input_as_handled()
 			_battery_test(event.keycode)
@@ -1428,6 +1435,7 @@ func _process(delta: float) -> void:
 	var top := "—"
 	if not probs.is_empty() and probs.max() > 0.0:
 		top = link.ACTIONS[probs.find(probs.max())]
+	panel.text += "\nShift+- Ghost   Shift+= Trio   \\ Cloud Core"
 	panel.text += "\nStartup: Shift+4 Nodes   Shift+5 Squad   Shift+6 Hydra   Shift+E Disable"
 	panel.text += "\nDust: Shift+1 Piles   Shift+2 Squad   Shift+3 Clog   %s Blast" % Dust.input_label()
 	panel.text += "\n%s   %.1f MiB   %d prims" % [_warmup_status,

@@ -135,10 +135,11 @@ func clear_power_mode_mock() -> void:
 		_update_power(0.0)
 
 
-func _slot_state(i: int, state: int) -> void:
+func _slot_state(i: int, state: int, disrupted := 0.0) -> void:
 	var slot := _slots[i]
 	var badge: Label = slot.get_node("State")
-	if badge.text == STATUS[state]:
+	var caption: String = "[DISRUPTED %.1fs]" % disrupted if disrupted > 0.0 else STATUS[state]
+	if badge.text == caption:
 		return
 	var tint: Color = Config.COLORS[Config.COMPONENTS[i]]
 	var skin := slot.get_theme_stylebox("panel") as StyleBoxFlat
@@ -146,8 +147,9 @@ func _slot_state(i: int, state: int) -> void:
 	skin.set_border_width_all(2 if state == 2 else 1)
 	skin.bg_color = INK.lerp(tint, 0.27) if state == 2 else INK
 	slot.get_node("Mode").modulate = MUTED if state == 0 else TEXT
-	badge.text = STATUS[state]
-	badge.add_theme_color_override("font_color", Color("071624") if state == 2 else MUTED if state == 0 else TEXT)
+	badge.text = caption
+	badge.add_theme_font_size_override("font_size", 9 if disrupted > 0.0 else 12)
+	badge.add_theme_color_override("font_color", Color("ffcb68") if disrupted > 0.0 else Color("071624") if state == 2 else MUTED if state == 0 else TEXT)
 	badge.add_theme_stylebox_override("normal", _style(tint.lightened(0.38) if state == 2 else Color("13293d"), 4))
 
 
@@ -171,9 +173,10 @@ func _update_power(delta: float) -> void:
 		left = source._remaining if source.overdrive_active else 0.0
 		var stats := source.stats
 		ready_now = is_instance_valid(stats) and source.can_trigger_overdrive(stats.hp, stats.max_hp, stats.energy, stats.max_energy)
+	var lock := source.get_mode_disable_remaining() if is_instance_valid(source) else 0.0
 	for i in _slots.size():
 		var id := Config.COMPONENTS[i]
-		_slot_state(i, 2 if left > 0.0 else 0 if id not in unlocked else 2 if mode == id else 1)
+		_slot_state(i, 0 if lock > 0.0 else 2 if left > 0.0 else 0 if id not in unlocked else 2 if mode == id else 1, lock)
 	_drive.visible = ready_now or left > 0.0
 	if _drive.visible:
 		_drive_label.text = "[⚡] OVERDRIVE: %.1fs" % (ceilf(left*10)/10) if left > 0 else "[⚡] NPU OVERDRIVE READY"

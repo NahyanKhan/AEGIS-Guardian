@@ -5,6 +5,7 @@ signal overdrive_started(duration_s: float)
 signal overdrive_ended()
 
 const MODES: Array[String] = ["none", "cpu", "gpu", "npu"]
+var mode_disable_remaining: float = 0.0
 var current: String = "none"
 var overdrive_active: bool = false
 var debug_unlocked_modes: Array[String] = []
@@ -20,7 +21,40 @@ var arc_radius_bonus := 0.0
 
 func _ready() -> void:
 	stats = get_node_or_null("/root/PlayerState") as State
+	set_process(overdrive_active or is_mode_disabled())
+
+
+func disable_modes(duration_s: float = 10.0) -> void:
+	if overdrive_active or not is_finite(duration_s) or duration_s <= 0.0:
+		return
+	mode_disable_remaining = maxf(mode_disable_remaining, duration_s)
+	if is_inside_tree():
+		var scene := get_tree().current_scene
+		if scene and not scene.tree_exiting.is_connected(clear_mode_disable):
+			scene.tree_exiting.connect(clear_mode_disable, CONNECT_ONE_SHOT)
+		var pilot := get_tree().get_first_node_in_group("player")
+		var combat := pilot.get_node_or_null("CombatComponent") if pilot else null
+		if combat and combat.has_signal("defeated") and not combat.is_connected("defeated", clear_mode_disable):
+			combat.connect("defeated", clear_mode_disable, CONNECT_ONE_SHOT)
+	set_process(true)
+	set_mode("none")
+
+
+func is_mode_disabled() -> bool:
+	return mode_disable_remaining > 0.0 and not overdrive_active
+
+
+func get_mode_disable_remaining() -> float:
+	return mode_disable_remaining
+
+
+func clear_mode_disable() -> void:
+	mode_disable_remaining = 0.0
 	set_process(overdrive_active)
+
+
+func _exit_tree() -> void:
+	clear_mode_disable()
 
 
 func available() -> Array[String]:
@@ -33,6 +67,8 @@ func available() -> Array[String]:
 
 
 func set_mode(mode: String) -> bool:
+	if mode != "none" and is_mode_disabled():
+		return false
 	if mode not in MODES or (mode != "none" and mode not in available()):
 		return false
 	current = mode
@@ -135,6 +171,7 @@ func trigger_overdrive(duration_s: float = Config.OVERDRIVE_SECONDS) -> bool:
 		return false
 	overdrive_used_this_fight = true
 	overdrive_active = true
+	clear_mode_disable()
 	stats.add_energy(-stats.energy)
 	_remaining = duration_s
 	set_process(true)
@@ -143,6 +180,7 @@ func trigger_overdrive(duration_s: float = Config.OVERDRIVE_SECONDS) -> bool:
 
 
 func reset_fight_state() -> void:
+	clear_mode_disable()
 	overdrive_used_this_fight = false
 	_end_overdrive()
 
@@ -158,6 +196,11 @@ func _end_overdrive() -> void:
 
 
 func _process(delta: float) -> void:
+	if is_mode_disabled():
+		mode_disable_remaining -= delta
+		if mode_disable_remaining <= 0.000001 or (is_instance_valid(stats) and stats.hp <= 0.0):
+			clear_mode_disable()
+		return
 	_remaining -= delta
 	if _remaining <= 0.000001:
 		_end_overdrive()
