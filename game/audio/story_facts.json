@@ -1,0 +1,110 @@
+{
+  "hub": {
+    "event": "board_flip",
+    "mission_id": 0,
+    "fact": "The motherboard flips into view. The CPU path opens.",
+    "line": "Board flipped. Follow the blue traces to the Core Complex."
+  },
+  "board_flip_ending": {
+    "event": "board_flip",
+    "mission_id": 4,
+    "fact": "The motherboard turns over to reveal the restored machine.",
+    "line": "Look beneath the board. Every trace leads back to you, Guardian."
+  },
+  "level_1_cpu": {
+    "event": "level_intro",
+    "mission_id": 1,
+    "fact": "The CPU schedules work across lanes in the Core Complex.",
+    "line": "Core Complex online. Switch lanes and break the bottleneck."
+  },
+  "level_2_gpu": {
+    "event": "level_intro",
+    "mission_id": 2,
+    "fact": "The GPU renders the Render Forge in parallel.",
+    "line": "The Forge is all wireframe. Bring the districts back into focus."
+  },
+  "level_3_npu": {
+    "event": "level_intro",
+    "mission_id": 3,
+    "fact": "The NPU runs local prediction inside the Neural Vault.",
+    "line": "Vault open. Let the NPU read their moves before they strike."
+  },
+  "level_4_final": {
+    "event": "final_intro",
+    "mission_id": 4,
+    "fact": "The Socket Showdown pits the local engines against the Cloud Core.",
+    "line": "Socket Showdown. Cut the cloud cables and free our rivals."
+  },
+  "unlock_cpu": {
+    "event": "level_unlock",
+    "mission_id": 1,
+    "fact": "The CPU chip opens the path to the GPU.",
+    "line": "CPU restored. The Render Forge is open."
+  },
+  "unlock_gpu": {
+    "event": "level_unlock",
+    "mission_id": 2,
+    "fact": "The GPU chip lights the hidden route.",
+    "line": "GPU restored. Wait, a hidden trace is still pulsing."
+  },
+  "unlock_npu": {
+    "event": "level_unlock",
+    "mission_id": 3,
+    "fact": "The NPU chip opens the centre socket.",
+    "line": "NPU restored. CPU and GPU in sync. The socket is open."
+  },
+  "unlock_final": {
+    "event": "level_unlock",
+    "mission_id": 4,
+    "fact": "The final socket unlocks the full board.",
+    "line": "Socket unlocked. The whole board is yours."
+  },
+  "side_thermal": {
+    "event": "side_complete",
+    "mission_id": 0,
+    "fact": "Cooling has been restored.",
+    "line": "Heat cleared. The board can breathe again."
+  },
+  "side_dust": {
+    "event": "side_complete",
+    "mission_id": 0,
+    "fact": "The vents are clear.",
+    "line": "Dust cleared. Air is moving through the vents."
+  },
+  "side_startup": {
+    "event": "side_complete",
+    "mission_id": 0,
+    "fact": "The startup queue is clear.",
+    "line": "Startup queue cleared. Back to the board."
+  },
+  "side_battery": {
+    "event": "side_complete",
+    "mission_id": 0,
+    "fact": "The battery mission is complete.",
+    "line": "Battery secured. Take that charge back to the hub."
+  },
+  "secret_reveal": {
+    "event": "secret_reveal",
+    "mission_id": 3,
+    "fact": "The hidden Neural Vault houses the NPU.",
+    "line": "A hidden engine just answered. Dare to enter the Neural Vault?"
+  },
+  "fake_ending": {
+    "event": "fake_ending",
+    "mission_id": 4,
+    "fact": "The rivals are free but the Cloud Core is exposed and still active.",
+    "line": "Rivals freed. We did it... wait! The Cloud Core is still alive."
+  },
+  "true_resolution": {
+    "event": "true_resolution",
+    "mission_id": 4,
+    "fact": "The Cloud Core is defeated. Work stays on the device.",
+    "line": "CPU directs, GPU draws, NPU predicts. The board is free, and the work stays here."
+  },
+  "radio": {
+    "event": "radio",
+    "mission_id": 0,
+    "fact": "Tactical radio standby.",
+    "line": "Guardian, stay alert."
+  }
+}

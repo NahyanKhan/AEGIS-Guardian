@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/maps/level_2_gpu.gd" id="1"]
+[ext_resource type="Script" path="res://game/world/maps/forge_layout.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileFloor.tscn" id="Floor"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileWall.tscn" id="Wall"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TilePillar.tscn" id="Pillar"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileTrace.tscn" id="Trace"]
+
+[sub_resource type="Environment" id="Night"]
+background_mode = 1
+background_color = Color(0.009, 0.006, 0.028, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.65, 0.75, 1, 1)
+ambient_light_energy = 0.55
+glow_enabled = true
+glow_intensity = 0.36
+
+[node name="RenderForge" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Night")
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-54, -38, 0)
+light_color = Color(0.82, 0.9, 1, 1)
+shadow_enabled = true
+directional_shadow_max_distance = 140.0
+
+[node name="Layout" type="Node3D" parent="."]
+script = ExtResource("2")
+floor_tile = ExtResource("Floor")
+wall_tile = ExtResource("Wall")
+pillar_tile = ExtResource("Pillar")
+trace_tile = ExtResource("Trace")
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+
+[node name="spawn_player" type="Marker3D" parent="." groups=["spawn_player"]]
+position = Vector3(0, 0.08, 22)
+
+[node name="boss_spawn" type="Marker3D" parent="." groups=["boss_spawn"]]
+position = Vector3(0, 0.21, -22)
+
+[node name="proof_camera" type="Marker3D" parent="." groups=["proof_camera"]]
+position = Vector3(-27, 19, 24)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 12

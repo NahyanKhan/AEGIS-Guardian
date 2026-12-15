@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/maps/level_1_cpu.gd" id="1"]
+[ext_resource type="Script" path="res://game/world/maps/core_layout.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileFloor.tscn" id="Floor"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileWall.tscn" id="Wall"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileLaneP.tscn" id="LaneP"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileLaneE.tscn" id="LaneE"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TilePillar.tscn" id="Pillar"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileTrace.tscn" id="Trace"]
+
+[sub_resource type="Environment" id="Sky"]
+background_mode = 1
+background_color = Color(0.004, 0.009, 0.023, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.64, 0.8, 1, 1)
+ambient_light_energy = 0.66
+glow_enabled = true
+glow_intensity = 0.34
+
+[node name="CoreComplex" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Sky")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-56, -28, 0)
+light_color = Color(0.88, 0.95, 1, 1)
+shadow_enabled = true
+directional_shadow_max_distance = 140.0
+
+[node name="Layout" type="Node3D" parent="."]
+script = ExtResource("2")
+floor_tile = ExtResource("Floor")
+wall_tile = ExtResource("Wall")
+lanep_tile = ExtResource("LaneP")
+lanee_tile = ExtResource("LaneE")
+pillar_tile = ExtResource("Pillar")
+trace_tile = ExtResource("Trace")
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+
+[node name="spawn_player" type="Marker3D" parent="." groups=["spawn_player"]]
+position = Vector3(0, 0.08, 23)
+
+[node name="boss_spawn" type="Marker3D" parent="." groups=["boss_spawn"]]
+position = Vector3(0, 0.08, -23)
+
+[node name="proof_camera" type="Marker3D" parent="." groups=["proof_camera"]]
+position = Vector3(-24, 12, 23)
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 12

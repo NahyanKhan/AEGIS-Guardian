@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/maps/hub.gd" id="1"]
+[ext_resource type="Script" path="res://game/world/maps/hub_board.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/world/kit/TileFloor.tscn" id="3"]
+[ext_resource type="Shader" path="res://game/world/maps/hub_fog.gdshader" id="4"]
+
+[sub_resource type="Environment" id="Night"]
+background_mode = 1
+background_color = Color(0.002, 0.005, 0.014, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.62, 0.76, 1, 1)
+ambient_light_energy = 0.68
+glow_enabled = true
+glow_intensity = 0.42
+
+[node name="Hub" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Night")
+
+[node name="Key" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-58, -34, 0)
+shadow_enabled = true
+directional_shadow_max_distance = 110.0
+
+[node name="HubCamera" type="Camera3D" parent="."]
+projection = 1
+size = 43.0
+current = true
+
+[node name="BoardRoot" type="Node3D" parent="."]
+script = ExtResource("2")
+floor_scene = ExtResource("3")
+fog_shader = ExtResource("4")
+
+[node name="spawn_player" type="Marker3D" parent="BoardRoot" groups=["spawn_player"]]
+position = Vector3(0, 0.05, 10)
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="BoardRoot"]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 10

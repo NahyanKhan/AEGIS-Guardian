@@ -1,0 +1,77 @@
+{
+  "id": "level_1_cpu",
+  "title": "Level 1: The Core Complex",
+  "map": "res://game/world/maps/level_1_cpu.tscn",
+  "kind": "main",
+  "unlocks": "cpu",
+  "requires": [],
+  "proof": "cpu_burst",
+  "side_tip": "",
+  "reward_chip": "",
+  "palette": "cpu",
+  "waves": [
+    [
+      {
+        "archetype": "thread_mite",
+        "count": 4,
+        "spawn_zone": "lane_e"
+      },
+      {
+        "archetype": "load_crusher",
+        "count": 1,
+        "spawn_zone": "lane_p"
+      }
+    ],
+    [
+      {
+        "archetype": "thread_mite",
+        "count": 3,
+        "spawn_zone": "lane_e"
+      },
+      {
+        "archetype": "load_crusher",
+        "count": 2,
+        "spawn_zone": "lane_p"
+      },
+      {
+        "archetype": "interrupt_imp",
+        "count": 1,
+        "spawn_zone": "lane_e"
+      }
+    ],
+    [
+      {
+        "archetype": "thread_mite",
+        "count": 3,
+        "spawn_zone": "lane_e"
+      },
+      {
+        "archetype": "load_crusher",
+        "count": 2,
+        "spawn_zone": "lane_p"
+      },
+      {
+        "archetype": "interrupt_imp",
+        "count": 2,
+        "spawn_zone": "lane_e"
+      }
+    ],
+    [
+      {
+        "archetype": "boss_bottleneck",
+        "count": 1,
+        "spawn_zone": "boss_spawn"
+      },
+      {
+        "archetype": "load_crusher",
+        "count": 1,
+        "spawn_zone": "lane_p"
+      },
+      {
+        "archetype": "thread_mite",
+        "count": 2,
+        "spawn_zone": "lane_e"
+      }
+    ]
+  ]
+}
