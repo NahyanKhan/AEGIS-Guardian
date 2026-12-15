@@ -63,8 +63,9 @@ func _districts(map: Node, count: int) -> void:
 		_check(badge.text.contains("[RENDERED]" if expected else "[WIREFRAME]"),"District badge")
 		for mesh in district.find_children("*","MeshInstance3D",true,false):
 			var material := mesh.material_override as ShaderMaterial
-			_check(material.get_shader_parameter("palette_id") == 2,"GPU palette")
+			_check(map.layout.kit.get_palette_id(material) == 2,"GPU palette")
 			_check(material.get_shader_parameter("wireframe_mix") == (0.0 if expected else 1.0),"District material isolation")
+			_check(material.get_shader_parameter("desaturate") == (0.0 if expected else 1.0),"District colour isolation")
 
 
 func _roster(wave: int) -> void:

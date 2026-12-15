@@ -1,5 +1,6 @@
 extends Node3D
 
+
 signal level_completed(level_id: String, success: bool)
 
 const ID := "level_2_gpu"
@@ -42,6 +43,9 @@ var _return := Button.new()
 
 
 func _ready() -> void:
+	# v4 look: Filmic tone map, warm palette, glow only above the HDR threshold.
+	# Loaded here, on the main thread, never during the threaded map load.
+	load("res://game/world/shaders/ToonStyle.gd").style_map(self, "gpu")
 	mission = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	$proof_camera.look_at(to_global(Vector3(4,2,-5)))
 	for i in 4:
@@ -117,10 +121,10 @@ func render_district(district_index: int) -> void:
 	badge.text = "D%d   [RENDERED]" % i
 	badge.modulate = LAYOUT.CYAN
 	if DisplayServer.get_name() == "headless":
-		layout.kit.set_wireframe_mix(district,0.0)
+		layout.set_reveal(district,0.0)
 	else:
 		_reveals[i] = create_tween().set_trans(Tween.TRANS_SINE)
-		_reveals[i].tween_method(func(value: float): layout.kit.set_wireframe_mix(district,value),1.0,0.0,0.85)
+		_reveals[i].tween_method(func(value: float): layout.set_reveal(district,value),1.0,0.0,0.85)
 	_update_ui()
 	if events and events.has_signal("district_rendered"):
 		events.emit_signal("district_rendered","district_%d" % i)
@@ -135,7 +139,7 @@ func revert_district_to_wireframe(district_index: int) -> void:
 		_reveals[i] = null
 	_rendered[i] = false
 	var district := layout.districts[i]
-	layout.kit.set_wireframe_mix(district,1.0)
+	layout.set_reveal(district,1.0)
 	var badge := district.get_node("Status") as Label3D
 	badge.text = "D%d   [WIREFRAME]" % i
 	badge.modulate = Color.WHITE

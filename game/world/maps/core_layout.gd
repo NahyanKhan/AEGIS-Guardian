@@ -7,25 +7,29 @@ extends Node3D
 @export var pillar_tile: PackedScene
 @export var trace_tile: PackedScene
 @onready var kit = load("res://game/world/kit/TileKit.gd")
+# Loaded at instantiation (main thread), not as a preload during the threaded map load.
+var style: GDScript = load("res://game/world/shaders/ToonStyle.gd")
 
-const BLUE := Color("4bcaff")
-const WHITE := Color("edf7ff")
-const AMBER := Color("ffcc58")
+# v4 Core City: warm orange and brick under a sunset sky, yellow work-lights.
+# E lanes and the E form read as cyan; P lanes and the P form as work-light yellow.
+const BLUE := Color("5BC8E8")
+const WHITE := Color("FFD166")
+const AMBER := Color("F08A3C")
 var lanes := {}
 var pads: Array[Area3D] = []
-var dark := paint(Color("0b162a"))
+var dark := paint(Color("5A2E24"))
 var blue := paint(BLUE, 0.9)
 var white := paint(WHITE, 0.7)
 var gold := paint(AMBER, 0.85)
 
 
-func paint(tint: Color, energy := 0.0) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
-	mat.emission_enabled = energy > 0
-	mat.emission = tint
-	mat.emission_energy_multiplier = energy
-	return mat
+func palette_name() -> String:
+	return "cpu"
+
+
+## Matte toon paint. Any energy marks the surface as an accent that may glow.
+func paint(tint: Color, energy := 0.0) -> ShaderMaterial:
+	return style.make_toon_material(tint, palette_name(), energy > 0.0)
 
 
 func block(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -47,7 +51,7 @@ func label(parent: Node3D, pos: Vector3, caption: String, points: int) -> Label3
 	text.font_size = points
 	text.pixel_size = 0.034
 	text.outline_size = 8
-	text.outline_modulate = Color("061024")
+	text.outline_modulate = Color("2A140F")
 	parent.add_child(text)
 	return text
 
@@ -60,17 +64,20 @@ func _tile(scene: PackedScene, pos: Vector3, mat: Material) -> Node3D:
 	return item
 
 
-func _surface(mode: int, energy: float, speed := 0.0) -> ShaderMaterial:
+## Kit surface in the CPU palette. base overrides the palette's main colour.
+func _surface(mode: int, energy: float, speed := 0.0, base := Color(0, 0, 0, 0)) -> ShaderMaterial:
 	var mat: ShaderMaterial = kit.create_material(kit.Palette.CPU, mode, speed)
-	mat.set_shader_parameter("emission_strength", energy)
+	if base.a > 0.0:
+		mat.set_shader_parameter("albedo_color", base)
+	style.set_emission(mat, energy)
 	return mat
 
 
 func _ready() -> void:
-	var pcb := _surface(0, 0.045)
-	var trim := _surface(0, 0.34)
-	var metal := _surface(2, 0.62)
-	var bus := _surface(3, 0.85)
+	var pcb := _surface(0, 0.0, 0.0, Color("7A4A36"))
+	var trim := _surface(0, 0.0)
+	var metal := _surface(2, 0.0, 0.0, Color("8C4332"))
+	var bus := _surface(3, 1.4)
 	for x in range(-30,32,4):
 		for z in range(-26,28,4):
 			_tile(floor_tile, Vector3(x,0,z), pcb)
@@ -112,7 +119,7 @@ func _lane(group: String, index: int, pair: int, x: float) -> void:
 	marker.add_to_group(group)
 	marker.add_to_group(marker.name)
 	add_child(marker)
-	var mat := _surface(1, 0.2, -1.2 if wide else -2.0)
+	var mat := _surface(1, 0.0, -1.2 if wide else -2.0, Color("6B3B2B"))
 	lanes[String(marker.name)] = {"pair":pair, "type":"P" if wide else "E",
 		"x":x, "marker":marker, "material":mat}
 	for z in range(-18,20,4):
@@ -156,4 +163,5 @@ func route(pair: int, selected: String) -> void:
 	pad.get_node("Badge").modulate = WHITE if selected == "P" else BLUE
 	for lane in lanes.values():
 		if lane.pair == pair:
-			lane.material.set_shader_parameter("emission_strength", 0.52 if lane.type == selected else 0.09)
+			# The routed lane is the path forward, so only it glows.
+			style.set_emission(lane.material, 1.6 if lane.type == selected else 0.0)

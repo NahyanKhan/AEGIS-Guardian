@@ -5,10 +5,13 @@ extends Node3D
 @export var pillar_tile: PackedScene
 @export var trace_tile: PackedScene
 @onready var kit = load("res://game/world/kit/TileKit.gd")
+# Loaded at instantiation (main thread), not as a preload during the threaded map load.
+var style: GDScript = load("res://game/world/shaders/ToonStyle.gd")
 
-const VIOLET := Color("ac58ff")
-const RED := Color("ff225d")
-const ICE := Color("55faff")
+# v4 Neural Garden: night purple, soft green bioluminescence, gold sparks.
+const VIOLET := Color("5CE1A6")
+const RED := Color("F6C945")
+const ICE := Color("A8F5D6")
 const IDLE := 0.35
 var south_wall: Array[MeshInstance3D] = []
 var sockets: Array[Marker3D] = []
@@ -22,14 +25,9 @@ var synapse := _light(RED)
 var surfaces: Array[ShaderMaterial] = []
 
 
-func _light(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 0.45
-	return mat
+## Neurons and synapses glow: they pulse when the NPU predicts.
+func _light(color: Color) -> ShaderMaterial:
+	return style.make_toon_material(color, "npu", true, 1.2)
 
 
 func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -59,7 +57,7 @@ func _badge(parent: Node3D, pos: Vector3, id: String) -> Label3D:
 	label.font_size = 40
 	label.pixel_size = 0.023
 	label.outline_size = 12
-	label.outline_modulate = Color("06091b")
+	label.outline_modulate = Color("150F24")
 	parent.add_child(label)
 	return label
 
@@ -97,8 +95,7 @@ func _ring(parent: Node3D, radius: float, width: float, y: float, mat: Material)
 func _ready() -> void:
 	for pattern in 4:
 		surfaces.append(kit.create_material(kit.Palette.NPU,pattern))
-	surfaces[0].set_shader_parameter("emission_strength",0.15)
-	surfaces[3].set_shader_parameter("emission_strength",0.65)
+	style.set_emission(surfaces[3], 1.2)
 	for x in range(-30,32,4):
 		for z in range(-26,28,4):
 			_tile(self,floor_tile,Vector3(x,0,z),surfaces[0])
@@ -148,8 +145,9 @@ func _cluster(index: int, pos: Vector3) -> void:
 
 
 func _set_energy(value: float) -> void:
-	neural.emission_energy_multiplier = value*1.7
-	synapse.emission_energy_multiplier = value
+	# Idle neurons sit below the glow threshold; a prediction pulse blooms.
+	style.set_emission(neural, value*1.7)
+	style.set_emission(synapse, value*1.2)
 	# The tiles share these materials. Decay them once per frame without a tree walk.
 	for mat in surfaces:
 		mat.set_shader_parameter("pulse_intensity",value)

@@ -1,11 +1,20 @@
 [gd_scene format=3]
 
-[ext_resource type="Shader" path="res://game/world/kit/circuit_tile.gdshader" id="1_shader"]
+[ext_resource type="Shader" path="res://game/world/shaders/toon.gdshader" id="1_shader"]
 
-[sub_resource type="ShaderMaterial" id="Circuit"]
+[sub_resource type="ShaderMaterial" id="Toon"]
 resource_local_to_scene = true
 shader = ExtResource("1_shader")
-shader_parameter/palette_id = 0
+metadata/palette_id = 0
+metadata/toon_palette = "hub"
+metadata/toon_accent = true
+shader_parameter/albedo_color = Color(0.2314, 0.3686, 0.2784, 1)
+shader_parameter/detail_color = Color(0.7882, 0.4824, 0.2588, 1)
+shader_parameter/line_color = Color(0.9490, 0.9098, 0.8118, 1)
+shader_parameter/emission_color = Color(0.8902, 0.6588, 0.3412, 1)
+shader_parameter/palette_tint = Color(1.0000, 0.9804, 0.9412, 1)
+shader_parameter/rim_color = Color(1.0000, 0.9490, 0.8510, 1)
+shader_parameter/emission_energy = 0.0
 shader_parameter/pattern_mode = 3
 shader_parameter/trace_scroll_speed = 0.0
 
@@ -18,4 +27,4 @@ size = Vector3(0.4, 0.02, 4)
 position = Vector3(0, 0.03, 0)
 cast_shadow = 0
 mesh = SubResource("Box")
-material_override = SubResource("Circuit")
+material_override = SubResource("Toon")

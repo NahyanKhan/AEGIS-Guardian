@@ -1,19 +1,22 @@
 # Reuse the CPU kit's tile placement and materials only.
 extends "res://game/world/maps/core_layout.gd"
 
-var ember := paint(Color("ff631c"), 1.4)
-var ice := paint(Color("20efff"), 1.2)
-var basalt := paint(Color("161620"))
-var steel := paint(Color("586172"))
+var ember := paint(Color("E85D2A"), 1.4)
+var ice := paint(Color("4CC9F0"), 1.2)
+var basalt := paint(Color("3A3335"))
+var steel := paint(Color("5C5552"))
 var south: Array[MeshInstance3D] = []
+
+
+func palette_name() -> String:
+	return "thermal"
 
 
 func _ready() -> void:
 	var pcb: ShaderMaterial = kit.create_material(kit.Palette.THERMAL)
-	pcb.set_shader_parameter("emission_strength", 0.045)
 	var metal: ShaderMaterial = kit.create_material(kit.Palette.THERMAL, 2)
 	var pipe: ShaderMaterial = kit.create_material(kit.Palette.THERMAL, 3, 1.2)
-	pipe.set_shader_parameter("emission_strength", 0.95)
+	style.set_emission(pipe, 1.3) # Coolant lines glow: they lead to the fans.
 	for x in range(-24, 25, 4):
 		for z in range(-22, 23, 4):
 			_tile(floor_tile, Vector3(x, 0, z), pcb)
@@ -92,4 +95,4 @@ func set_fan(fan: Area3D, index: int, running: bool) -> void:
 	fan.get_node("Hub").material_override = accent
 	var badge: Label3D = fan.get_node("Badge")
 	badge.text = "FAN %d/3  [COOLING]" % (index + 1) if running else "[FAN %d/3 — STALLED (F)]" % (index + 1)
-	badge.modulate = ice.albedo_color if running else Color("ffbf79")
+	badge.modulate = Color("4CC9F0") if running else Color("ffbf79")

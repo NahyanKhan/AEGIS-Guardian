@@ -3,28 +3,28 @@ extends Node3D
 @export var floor_tile: PackedScene
 @export var pillar_tile: PackedScene
 @onready var kit = load("res://game/world/kit/TileKit.gd")
+# Loaded at instantiation (main thread), not as a preload during the threaded map load.
+var style: GDScript = load("res://game/world/shaders/ToonStyle.gd")
 
-const GOLD := Color("ffcb43")
-const CYAN := Color("4fdfff")
+# v4 finale: golden-hour dusk under a storm. Cables crackle lightning cyan-white;
+# a severed cable turns warm gold.
+const GOLD := Color("FFC98F")
+const CYAN := Color("A8E6FF")
 const ANCHORS := [Vector3(-15,0,11), Vector3(15,0,11), Vector3(-16,0,-11), Vector3(16,0,-11)]
 var anchors: Array[Area3D] = []
 var cables: Array[Node3D] = []
 var flashes: Array[Tween] = [null,null,null,null]
-var blue := _light(Color("007eea"))
+# Matte copper trim (was neon blue). Intel blue is saved for the reveal.
+var blue: ShaderMaterial = style.make_toon_material(Color("B5835A"), "final")
 var gold := _light(GOLD)
 var ice := _light(CYAN)
-var steel := StandardMaterial3D.new()
-var jacket := StandardMaterial3D.new()
+var steel: ShaderMaterial = style.make_toon_material(Color("4A5568"), "final")
+var jacket: ShaderMaterial = style.make_toon_material(Color("2B2F3A"), "final")
 
 
-func _light(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 0.45
-	return mat
+## Anchor beacons and gold rings mark what to do next, so they glow.
+func _light(color: Color) -> ShaderMaterial:
+	return style.make_toon_material(color, "final", true)
 
 
 func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -89,12 +89,7 @@ func _disc(parent: Node3D, radius: float, height: float, mat: Material, sides :=
 
 
 func _ready() -> void:
-	steel.albedo_color = Color("23344e")
-	steel.metallic = 0.64
-	steel.roughness = 0.36
-	jacket.albedo_color = Color("101729")
 	var plate: ShaderMaterial = kit.create_material(kit.Palette.FINAL)
-	plate.set_shader_parameter("emission_strength",0.28)
 	var fins: ShaderMaterial = kit.create_material(kit.Palette.FINAL,2)
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "Socket"
@@ -149,6 +144,7 @@ func _ready() -> void:
 	_tower(fins)
 	var trim: ShaderMaterial = kit.create_material(kit.Palette.FINAL,3)
 	trim.set_shader_parameter("pulse_intensity",1.8)
+	style.set_emission(trim, 1.4)
 	for i in 4:
 		_anchor(i,trim)
 

@@ -34,7 +34,7 @@ func _piece(parent: Node, i: int) -> void:
 	_check(surface.mesh.size.is_equal_approx(SIZES[i]), key + " dimensions")
 	_check(is_equal_approx(surface.position.y, [-0.1, 1.6, -0.06, -0.05, 2.5, 0.03][i]), key + " height")
 	var mat := surface.material_override as ShaderMaterial
-	_check(mat != null and mat.shader == KIT.CIRCUIT, key + " shader")
+	_check(mat != null and mat.shader == KIT.TOON and KIT.get_palette_id(mat) == 0, key + " toon shader")
 	if mat:
 		_check(mat.get_shader_parameter("pattern_mode") == [0,0,1,1,2,3][i], key + " pattern")
 		_check(is_equal_approx(mat.get_shader_parameter("trace_scroll_speed"), [0.0,0.0,1.2,2.0,0.0,0.0][i]), key + " speed")
@@ -67,8 +67,8 @@ func _run() -> void:
 	for palette in 6:
 		KIT.apply_palette(group, palette)
 		for mesh in meshes:
-			_check(mesh.material_override.get_shader_parameter("palette_id") == palette, "Palette %d" % palette)
-	_check(control.get_node("Surface").material_override.get_shader_parameter("palette_id") == 0, "Instance isolation")
+			_check(KIT.get_palette_id(mesh.material_override) == palette, "Palette %d" % palette)
+	_check(KIT.get_palette_id(control.get_node("Surface").material_override) == 0, "Instance isolation")
 	KIT.set_wireframe_mix(group, 0.75)
 	KIT.set_pulse_intensity(group, 1.5)
 	for mesh in meshes:
@@ -76,16 +76,17 @@ func _run() -> void:
 		_check(mat.get_shader_parameter("wireframe_mix") == 0.75, "Wireframe")
 		_check(mat.get_shader_parameter("pulse_intensity") == 1.5, "Pulse")
 	var combinations := {}
-	for mat in KIT.get_warmup_materials():
-		var key := Vector2i(mat.get_shader_parameter("palette_id"), mat.get_shader_parameter("pattern_mode"))
-		combinations[key] = true
+	var warmups := KIT.get_warmup_materials()
+	for mat in warmups:
+		if KIT.get_palette_id(mat) >= 0:
+			combinations[Vector2i(KIT.get_palette_id(mat), mat.get_shader_parameter("pattern_mode"))] = true
 	_check(combinations.size() == 24, "Warm-up coverage")
 	var warm := load(KIT.WARMUP_SCENE) as PackedScene
 	_check(warm != null, "Warm-up scene")
 	if warm:
 		var preview := warm.instantiate()
 		root.add_child(preview)
-		_check(preview.get_child_count() == 24, "Warm-up mesh count")
+		_check(preview.get_child_count() == warmups.size(), "Warm-up mesh count")
 		preview.free()
 	group.free()
 	control.free()

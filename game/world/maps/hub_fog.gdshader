@@ -16,9 +16,14 @@ void fragment() {
 	float beat = 0.5 + 0.5 * sin(TIME * 3.8);
 	float ring = 1.0 - smoothstep(0.006,0.018,abs(length(p) - 0.39 - beat * 0.042));
 	float rim = smoothstep(0.47,0.49,max(abs(p.x),abs(p.y)));
-	ALBEDO = mix(vec3(0.006,0.063,0.042),vec3(0.007,0.014,0.033),fog_amount);
-	EMISSION = mix(vec3(0.02,1.0,0.46) * (rim + 0.035),
-		vec3(0.04,0.105,0.21) * haze + pulse_amount * vec3(0.0,0.64,1.0) *
-		(ring * (0.8 + beat) + haze * 0.32 + rim), fog_amount);
-	ROUGHNESS = 0.65;
+	// v4: a dusty tarp while locked; copper pulse when it is the next door;
+	// once unlocked the chip shows a bright Intel-blue rim (linear #0071C5).
+	vec3 chip = vec3(0.035, 0.045, 0.05);
+	vec3 tarp = vec3(0.30, 0.27, 0.22) * (0.82 + 0.18 * haze);
+	ALBEDO = mix(chip, tarp, fog_amount);
+	vec3 intel_blue = vec3(0.0, 0.165, 0.558);
+	vec3 copper = vec3(0.77, 0.40, 0.10);
+	EMISSION = mix(intel_blue * 2.6 * rim,
+		copper * 1.7 * pulse_amount * (ring * (0.8 + beat) + rim), fog_amount);
+	ROUGHNESS = 1.0;
 }

@@ -1,5 +1,6 @@
 extends Node3D
 
+
 signal level_completed(level_id: String, success: bool)
 signal fake_ending()
 
@@ -53,6 +54,9 @@ var _card := VBoxContainer.new()
 
 
 func _ready() -> void:
+	# v4 look: Filmic tone map, warm palette, glow only above the HDR threshold.
+	# Loaded here, on the main thread, never during the threaded map load.
+	load("res://game/world/shaders/ToonStyle.gd").style_map(self, "final")
 	mission = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	$proof_camera.look_at(to_global(Vector3(0,-3.5,-2)))
 	for i in 4:

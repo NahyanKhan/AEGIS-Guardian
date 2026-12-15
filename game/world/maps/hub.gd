@@ -1,5 +1,6 @@
 extends Node3D
 
+
 signal board_flip_started()
 
 const BOARD := preload("res://game/world/maps/hub_board.gd")
@@ -28,6 +29,9 @@ var _angle := ANGLE
 
 
 func _ready() -> void:
+	# v4 look: Filmic tone map, warm palette, glow only above the HDR threshold.
+	# Loaded here, on the main thread, never during the threaded map load.
+	load("res://game/world/shaders/ToonStyle.gd").style_map(self, "hub")
 	board.build()
 	var positions := [Vector3(-14,0,1), Vector3(0,0,-12), Vector3(14,0,1)]
 	for i in 3:
@@ -146,7 +150,8 @@ func _sync(revealing := "") -> void:
 		pad.fog.set_shader_parameter("pulse_amount", 1.0 if available and not done else 0.0)
 		pad.label.text = id.to_upper() if done else "???"
 		pad.state.text = "✓  ONLINE" if done else ("◎  NEXT" if available else "×  LOCKED")
-		pad.state.modulate = BOARD.GREEN if done else (BOARD.BLUE if available else BOARD.MUTED)
+		# Intel blue only once a chip is unlocked; the next chip to play is copper.
+		pad.state.modulate = BOARD.GREEN if done else (BOARD.GOLD if available else BOARD.MUTED)
 		pad.frame.material_override = board.green if done else (board.cyan if available else board.steel)
 		badges.append(("✓  " + id.to_upper()) if done else ("◎  ???" if available else "×  ???"))
 		if done:
@@ -166,8 +171,9 @@ func _sync(revealing := "") -> void:
 		dock.open = stations.cpu.done
 		dock.done = progress.sides_done.get(id, false)
 		dock.state.text = "✓  COMPLETE" if dock.done else ("◇  OPEN" if dock.open else "×  LOCKED")
-		dock.state.modulate = BOARD.GREEN if dock.done else (BOARD.BLUE if dock.open else BOARD.MUTED)
-		dock.frame.material_override = board.green if dock.done else (board.cyan if dock.open else board.steel)
+		# Side missions are not chips: a finished one settles to matte copper, never Intel blue.
+		dock.state.modulate = BOARD.WHITE if dock.done else (BOARD.GOLD if dock.open else BOARD.MUTED)
+		dock.frame.material_override = board.copper if dock.done else (board.cyan if dock.open else board.steel)
 	_prompt()
 
 

@@ -5,9 +5,13 @@ extends Node3D
 @export var pillar_tile: PackedScene
 @export var trace_tile: PackedScene
 @onready var kit = load("res://game/world/kit/TileKit.gd")
+# Loaded at instantiation (main thread), not as a preload during the threaded map load.
+var style: GDScript = load("res://game/world/shaders/ToonStyle.gd")
 
-const CYAN := Color("00efff")
-const AMBER := Color("ffb538")
+# v4 Pixel Studio: grey until a district renders, then vivid pink, teal and yellow.
+const CYAN := Color("1CCAD8")
+const AMBER := Color("FFD43B")
+const DISTRICT_COLOURS := [Color("FF4D8D"), Color("1CCAD8"), Color("FFD43B"), Color("FF4D8D")]
 const CENTRES := [Vector3(-12,0,10), Vector3(12,0,10), Vector3(-12,0,-10), Vector3(12,0,-10)]
 var districts: Array[Node3D] = []
 var pillars: Array[Area3D] = []
@@ -16,14 +20,15 @@ var cyan := _light(CYAN)
 var amber := _light(AMBER)
 
 
-func _light(color: Color) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 0.45
-	return mat
+## Pillar beams and rings are the objective, so they glow and keep their colour.
+func _light(color: Color) -> ShaderMaterial:
+	return style.make_toon_material(color, "gpu", true)
+
+
+## 1 = grey wireframe, 0 = fully rendered colour. Touches only this district.
+func set_reveal(district: Node, value: float) -> void:
+	kit.set_wireframe_mix(district, value)
+	style.set_world_desaturate(district, value, true)
 
 
 func _box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> MeshInstance3D:
@@ -53,7 +58,7 @@ func _badge(parent: Node3D, pos: Vector3, id: String) -> Label3D:
 	label.font_size = 40
 	label.pixel_size = 0.023
 	label.outline_size = 12
-	label.outline_modulate = Color("06091b")
+	label.outline_modulate = Color("1E1B24")
 	parent.add_child(label)
 	return label
 
@@ -81,9 +86,11 @@ func _district(i: int) -> void:
 	_badge(district, Vector3(23*sx,4.0,21*sz),"Status")
 	# Share surfaces only within this quadrant. Each reveal owns three uniforms.
 	var floor_mat: ShaderMaterial = kit.create_material(kit.Palette.GPU)
-	floor_mat.set_shader_parameter("emission_strength",0.23)
+	floor_mat.set_shader_parameter("albedo_color", Color("2E8A93"))
 	var facade: ShaderMaterial = kit.create_material(kit.Palette.GPU,2)
+	facade.set_shader_parameter("albedo_color", DISTRICT_COLOURS[i])
 	var strip: ShaderMaterial = kit.create_material(kit.Palette.GPU,3)
+	style.set_emission(strip, 1.4)
 	for x in range(2,32,4):
 		for z in range(2,28,4):
 			_tile(district,floor_tile,Vector3(sx*x,0,sz*z),floor_mat)
@@ -104,7 +111,7 @@ func _district(i: int) -> void:
 		_box(district,Vector3(sx*4,0.076,-22),Vector3(8,0.15,6),facade)
 		_box(district,Vector3(sx*8.5,4,-26),Vector3(1.3,8,1.3),facade)
 		_box(district,Vector3(sx*4.5,8,-26),Vector3(9,0.6,1.3),strip)
-	kit.set_wireframe_mix(district,1.0)
+	set_reveal(district,1.0)
 
 
 func _pillar(i: int) -> void:
@@ -124,7 +131,10 @@ func _pillar(i: int) -> void:
 	hit.shape = volume
 	hit.position.y = 1.5
 	zone.add_child(hit)
-	_tile(zone,pillar_tile,Vector3.ZERO,kit.create_material(kit.Palette.GPU,2))
+	# Pillars are the objective: in colour from the start, unlike the districts.
+	var column: ShaderMaterial = kit.create_material(kit.Palette.GPU,2)
+	column.set_shader_parameter("desaturate", 0.0)
+	_tile(zone,pillar_tile,Vector3.ZERO,column)
 	_box(zone,Vector3.ZERO,Vector3.ONE,amber).name = "Beam"
 	_badge(zone,Vector3(0,6.25,1.35),"Badge")
 	var ring := Node3D.new()

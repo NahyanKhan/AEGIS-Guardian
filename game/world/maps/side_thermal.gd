@@ -1,5 +1,6 @@
 extends Node3D
 
+
 signal level_completed(level_id: String, success: bool)
 
 const ID := "side_thermal"
@@ -35,6 +36,9 @@ var _return := Button.new()
 
 
 func _ready() -> void:
+	# v4 look: Filmic tone map, warm palette, glow only above the HDR threshold.
+	# Loaded here, on the main thread, never during the threaded map load.
+	load("res://game/world/shaders/ToonStyle.gd").style_map(self, "thermal")
 	for i in fans.size():
 		layout.set_fan(fans[i], i, false)
 	_build_ui()

@@ -4,31 +4,27 @@ extends Node3D
 @export var fog_shader: Shader
 # Resolve the helper on the main thread to avoid nested worker script loads.
 @onready var kit = load("res://game/world/kit/TileKit.gd")
-const WHITE := Color("edf7ff")
-const BLUE := Color("2ad5ff")
-const GREEN := Color("5bffad")
-const GOLD := Color("ffcc64")
-const MUTED := Color("9cb4cf")
-var ink := _material("091424")
-var steel := _material("304761")
-var copper := _material("bd9050", 0.25)
-var track := _material("116ba4", 0.4)
-var cyan := _material("00baff", 1.15)
-var green := _material("19ef98", 1.1)
-var gold := _material("ffbb38", 1.1)
+# Loaded at instantiation (main thread), not as a preload during the threaded map load.
+var style: GDScript = load("res://game/world/shaders/ToonStyle.gd")
+# v4 hub: dusty green PCB, copper traces, cream silkscreen. Intel blue appears
+# only on unlocked chips and the final reveal.
+const WHITE := Color("F2E8CF")
+const BLUE := Color("0071C5") # Intel blue
+const GREEN := Color("4FA3E3") # Readable Intel-blue text for unlocked chip labels.
+const GOLD := Color("E3A857")
+const MUTED := Color("B9B39C")
+var ink: ShaderMaterial = style.make_toon_material(Color("1E2E24"), "hub")
+var steel: ShaderMaterial = style.make_toon_material(Color("5E665C"), "hub")
+var copper: ShaderMaterial = style.make_toon_material(Color("C97B42"), "hub")
+var track: ShaderMaterial = style.make_toon_material(Color("A8683A"), "hub")
+# Glowing path marker: the next door to go through. Warm copper, never blue.
+var cyan: ShaderMaterial = style.make_toon_material(Color("E3A857"), "hub", true)
+# Unlocked chips. The only Intel blue on the board.
+var green: ShaderMaterial = style.make_toon_material(style.INTEL_BLUE, "hub", true, 2.2)
+var gold: ShaderMaterial = style.make_toon_material(Color("E3A857"), "hub", true)
+var reveal: ShaderMaterial = style.make_toon_material(style.INTEL_BLUE, "hub", true, 2.4)
 var plates: Array[MeshInstance3D] = []
 var underside := Node3D.new()
-
-
-func _material(hex: String, energy := 0.0) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(hex)
-	mat.metallic = 0.48
-	mat.roughness = 0.4
-	mat.emission_enabled = energy > 0
-	mat.emission = Color(hex)
-	mat.emission_energy_multiplier = energy
-	return mat
 
 
 func box(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, sides := 0) -> MeshInstance3D:
@@ -84,7 +80,6 @@ func _boundary(pos: Vector3, size: Vector3) -> void:
 
 func build() -> void:
 	var surface: ShaderMaterial = kit.create_material(kit.Palette.HUB)
-	surface.set_shader_parameter("emission_strength", 0.055)
 	for x in range(-22, 23, 4):
 		for z in range(-18, 19, 4):
 			var tile := floor_scene.instantiate()
@@ -133,12 +128,12 @@ func _backplate() -> void:
 	underside.rotation.x = PI
 	add_child(underside)
 	box(underside, Vector3(0,0.72,0), Vector3(47.5,0.1,39.5), ink)
-	box(underside, Vector3(0,0.81,-6), Vector3(33,0.12,15), cyan)
+	box(underside, Vector3(0,0.81,-6), Vector3(33,0.12,15), reveal)
 	box(underside, Vector3(0,0.91,-6), Vector3(32.8,0.12,14.8), ink)
 	lettering(underside, Vector3(0,1,-10), "Intel AI PC unlocked", 76)
 	for i in 3:
 		var x := (i-1)*9.0
-		box(underside, Vector3(x,1,-4), Vector3(7,0.12,5), green)
+		box(underside, Vector3(x,1,-4), Vector3(7,0.12,5), reveal)
 		box(underside, Vector3(x,1.1,-4), Vector3(6.8,0.12,4.8), ink)
 		lettering(underside, Vector3(x,1.2,-4), ["CPU","GPU","NPU"][i], 52, GREEN)
 		for side in [-1,1]:
