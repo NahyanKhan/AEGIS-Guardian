@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/gpu/EnemyPolygonBrute.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/George.gltf" id="3"]
+
+[node name="EnemyPolygonBrute" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "polygon_brute"
+max_hp = 160.0
+speed = 3.2
+size_factor = 1.35
+reach = 3.35
+damage = 22.0
+windup = 0.7
+faction = "overmind"
+model = ExtResource("3")

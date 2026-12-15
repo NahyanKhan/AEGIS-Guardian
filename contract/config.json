@@ -1,0 +1,20 @@
+{
+  "host": "127.0.0.1",
+  "game_to_service_port": 9001,
+  "service_to_game_port": 9002,
+  "predictor_port": 9001,
+  "predictor_device": "NPU",
+  "udp_predict_host": "127.0.0.1",
+  "udp_predict_port": 5005,
+  "narrator_port": 9002,
+  "narrator_device": "GPU",
+  "narrator_model_gpu": "ai_service/models/qwen_1.5b_int4",
+  "narrator_model_npu": "ai_service/models/qwen_1.5b_npu",
+  "narrator_max_new_tokens": 36,
+  "narrator_cooldown_s": 3.0,
+  "protocol_version": 1,
+  "predict_timeout_ms": 50,
+  "narrate_timeout_ms": 5000,
+  "heartbeat_timeout_s": 15,
+  "ready_timeout_s": 90
+}

@@ -1,0 +1,37 @@
+{
+  "id": "level_4_final",
+  "title": "Level 4: The Showdown",
+  "map": "res://game/world/maps/level_4_final.tscn",
+  "kind": "main",
+  "unlocks": "final",
+  "requires": [
+    "cpu",
+    "gpu",
+    "npu"
+  ],
+  "proof": "",
+  "side_tip": "",
+  "reward_chip": "",
+  "palette": "final",
+  "waves": [
+    [
+      {
+        "archetype": "villain_blaze",
+        "count": 1,
+        "spawn_zone": "blaze_spawn"
+      },
+      {
+        "archetype": "villain_venom",
+        "count": 1,
+        "spawn_zone": "venom_spawn"
+      }
+    ],
+    [
+      {
+        "archetype": "boss_cloud_core",
+        "count": 1,
+        "spawn_zone": "boss_spawn"
+      }
+    ]
+  ]
+}

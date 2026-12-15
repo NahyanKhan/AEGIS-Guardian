@@ -1,0 +1,67 @@
+{
+  "measured_at": "2026-12-13T14:06:36.172189+05:30",
+  "machine": "Mithun",
+  "devices": [
+    "CPU",
+    "GPU",
+    "NPU"
+  ],
+  "ram_gb": {
+    "total": 15.614616394042969,
+    "free": 4.059299468994141
+  },
+  "predictor": {},
+  "narrator": {
+    "GPU": {
+      "load_s": 2.170336299997871,
+      "runs": 3,
+      "rss_mb": 1727.9609375,
+      "ttft_ms": 54.321999867757164,
+      "tpot_ms": 29.290709177652996,
+      "tokens_per_s": 34.15972773234049,
+      "generate_ms": 1197.7696533203125
+    },
+    "NPU": {
+      "load_s": 3.1666557999997167,
+      "runs": 3,
+      "rss_mb": 3095.5,
+      "ttft_ms": 824.3828328450521,
+      "tpot_ms": 56.338331858317055,
+      "tokens_per_s": 17.7504456837972,
+      "generate_ms": 3022.2493489583335
+    }
+  },
+  "battery_status": {
+    "PowerOnline": true,
+    "Charging": false,
+    "Discharging": false,
+    "RemainingCapacity": 41690
+  },
+  "fps": {
+    "machine": "MITHUN",
+    "scene": "res://game/world/day0_stress_test.tscn",
+    "renderer": "Mobile",
+    "driver": "d3d12",
+    "device": "Intel Arc Graphics",
+    "frame_limit": 420,
+    "first_sample_at": "2026-12-13T08:21:54Z",
+    "last_sample_at": "2026-12-13T08:21:59Z",
+    "sample_elapsed_s": [
+      1.006,
+      2.006,
+      3.006,
+      4.023,
+      5.039,
+      6.039
+    ],
+    "one_second_avg_fps": [
+      59.66,
+      59.97,
+      60.0,
+      60.0,
+      60.03,
+      59.99
+    ],
+    "min_instantaneous_fps_through_last_sample": 37.02
+  }
+}

@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/world/NeonCityArena.gd" id="1_arena"]
+[ext_resource type="Script" path="res://game/world/CityObjective.gd" id="2_target"]
+
+[sub_resource type="Environment" id="CivicNight"]
+background_mode = 1
+background_color = Color(0.035, 0.035, 0.052, 1)
+ambient_light_source = 3
+ambient_light_color = Color(0.58, 0.6, 0.68, 1)
+ambient_light_energy = 0.55
+glow_enabled = true
+glow_intensity = 0.75
+glow_bloom = 0.08
+
+[node name="NeonCityArena" type="Node3D"]
+script = ExtResource("1_arena")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("CivicNight")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-48, -32, 0)
+light_color = Color(0.92, 0.94, 1, 1)
+light_energy = 1.15
+shadow_opacity = 0.65
+shadow_enabled = true
+directional_shadow_max_distance = 130.0
+
+[node name="RelayCore" type="Node3D" parent="." groups=["mission_core"]]
+script = ExtResource("2_target")
+
+[node name="PowerNodeA" type="Node3D" parent="."]
+position = Vector3(-25, 0, 0)
+script = ExtResource("2_target")
+
+[node name="PowerNodeB" type="Node3D" parent="."]
+position = Vector3(25, 0, 0)
+script = ExtResource("2_target")
+
+[node name="Spawn_N" type="Marker3D" parent="." groups=["mission_spawns"]]
+position = Vector3(0, 1, -29)
+
+[node name="Spawn_NE" type="Marker3D" parent="." groups=["mission_spawns"]]
+position = Vector3(24, 1, -21)
+rotation_degrees = Vector3(0, -45, 0)
+
+[node name="Spawn_SE" type="Marker3D" parent="." groups=["mission_spawns"]]
+position = Vector3(24, 1, 21)
+rotation_degrees = Vector3(0, 45, 0)
+
+[node name="Spawn_S" type="Marker3D" parent="." groups=["mission_spawns"]]
+position = Vector3(0, 1, 29)
+
+[node name="Spawn_SW" type="Marker3D" parent="." groups=["mission_spawns"]]
+position = Vector3(-24, 1, 21)
+rotation_degrees = Vector3(0, -45, 0)
+
+[node name="Spawn_NW" type="Marker3D" parent="." groups=["mission_spawns"]]
+position = Vector3(-24, 1, -21)
+rotation_degrees = Vector3(0, 45, 0)
+
+[node name="PlayerSpawn" type="Marker3D" parent="."]
+position = Vector3(0, 1, 9)
+
+[node name="AllySpawn" type="Marker3D" parent="."]
+position = Vector3(-3, 1, 9)

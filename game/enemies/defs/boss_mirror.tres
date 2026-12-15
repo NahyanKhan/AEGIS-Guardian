@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/npu/BossMirror.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "boss_mirror"
+display_name = "THE MIRROR"
+role = "boss"
+scene = ExtResource("2")
+model_path = "res://game/characters/CharacterVisual.tscn"
+visual_scale = 1.12
+faction_id = "overmind"
+primary_color = Color(0.10196078, 0.06274510, 0.14901961, 1)
+accent_color = Color(1.00000000, 0.16470588, 0.42745098, 1)
+visual_tags = PackedStringArray("npu", "visor", "halo")
+max_hp = 460.0
+move_speed = 5.3
+attack_damage = 14.0
+heavy_damage = 22.0
+telegraph_time = 0.35
+default_adaptivity = 0.9
+abilities = PackedStringArray("Mirror","Counter","Prediction Shield")
+boss_phase_thresholds = PackedFloat32Array(0.66, 0.33)
+extra_params = {"reach": 2.1, "exposure": 5.0}

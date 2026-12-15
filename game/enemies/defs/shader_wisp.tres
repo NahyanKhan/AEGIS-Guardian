@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/gpu/EnemyShaderWisp.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "shader_wisp"
+display_name = "SHADER WISP"
+role = "disruptor"
+scene = ExtResource("2")
+visual_scale = 0.85
+faction_id = "overmind"
+primary_color = Color(0.16470588, 0.18039216, 0.21960784, 1)
+accent_color = Color(0.00000000, 0.89803922, 1.00000000, 1)
+visual_tags = PackedStringArray("gpu", "diamond", "trail")
+max_hp = 50.0
+move_speed = 5.6
+attack_damage = 8.0
+heavy_damage = 8.0
+telegraph_time = 0.5
+abilities = PackedStringArray("Wireframe", "Pulse")
+extra_params = {"reach": 4.2, "corruption_seconds": 10.0}

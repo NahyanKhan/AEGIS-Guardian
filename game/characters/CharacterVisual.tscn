@@ -19,3 +19,4 @@ script = ExtResource("2_anim")
 
 [node name="Armor" type="Node" parent="."]
 script = ExtResource("3_armor")
+back_stamps_enabled = true

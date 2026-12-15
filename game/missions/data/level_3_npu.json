@@ -1,0 +1,81 @@
+{
+  "id": "level_3_npu",
+  "title": "Level 3: The Neural Vault",
+  "map": "res://game/world/maps/level_3_npu.tscn",
+  "kind": "main",
+  "unlocks": "npu",
+  "requires": [
+    "cpu",
+    "gpu"
+  ],
+  "proof": "npu_switch",
+  "side_tip": "",
+  "reward_chip": "",
+  "palette": "npu",
+  "adaptivity": 0.9,
+  "waves": [
+    [
+      {
+        "archetype": "echo_drone",
+        "count": 2,
+        "spawn_zone": "orb_spawn"
+      },
+      {
+        "archetype": "cloud_leech",
+        "count": 2,
+        "spawn_zone": "exit_portal"
+      }
+    ],
+    [
+      {
+        "archetype": "echo_drone",
+        "count": 2,
+        "spawn_zone": "orb_spawn"
+      },
+      {
+        "archetype": "pattern_warden",
+        "count": 2,
+        "spawn_zone": "orb_spawn"
+      },
+      {
+        "archetype": "cloud_leech",
+        "count": 2,
+        "spawn_zone": "exit_portal"
+      }
+    ],
+    [
+      {
+        "archetype": "pattern_warden",
+        "count": 2,
+        "spawn_zone": "orb_spawn"
+      },
+      {
+        "archetype": "cloud_leech",
+        "count": 2,
+        "spawn_zone": "exit_portal"
+      },
+      {
+        "archetype": "echo_drone",
+        "count": 2,
+        "spawn_zone": "orb_spawn"
+      }
+    ],
+    [
+      {
+        "archetype": "boss_mirror",
+        "count": 1,
+        "spawn_zone": "boss_spawn"
+      },
+      {
+        "archetype": "cloud_leech",
+        "count": 1,
+        "spawn_zone": "exit_portal"
+      },
+      {
+        "archetype": "echo_drone",
+        "count": 2,
+        "spawn_zone": "orb_spawn"
+      }
+    ]
+  ]
+}

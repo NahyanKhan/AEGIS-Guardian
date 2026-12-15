@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/thermal/BossThermalThrottle.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "boss_thermal"
+display_name = "THERMAL THROTTLE"
+role = "boss"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/George.gltf"
+visual_scale = 1.7
+faction_id = "drone"
+primary_color = Color(0.14901961, 0.15686275, 0.18039216, 1)
+accent_color = Color(1.00000000, 0.33333333, 0.00000000, 1)
+visual_tags = PackedStringArray("thermal", "caldera", "chimneys")
+max_hp = 440.0
+move_speed = 5.6
+attack_damage = 22.0
+heavy_damage = 22.0
+telegraph_time = 0.55
+abilities = PackedStringArray("Magma Slam", "Lava Wave", "Thermal Surge")
+boss_phase_thresholds = PackedFloat32Array(0.65, 0.3)
+extra_params = {"reach": 3.2}

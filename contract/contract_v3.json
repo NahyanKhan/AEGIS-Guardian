@@ -1,0 +1,145 @@
+{
+  "contract_version": 3,
+  "protocol_version": 2,
+  "compatibility": "Additive extensions. Preserve all existing v1 and v2 messages and fields.",
+  "messages": {
+    "profile": {
+      "direction": "game->service",
+      "fields": [
+        "id",
+        "top_n"
+      ],
+      "defaults": {
+        "top_n": 5
+      },
+      "response": "profile_r",
+      "timeout_ms": 200,
+      "fallback": "local"
+    },
+    "profile_r": {
+      "direction": "service->game",
+      "fields": [
+        "id",
+        "sequences",
+        "habits"
+      ]
+    },
+    "proof": {
+      "direction": "game->service",
+      "fields": [
+        "id",
+        "kind"
+      ],
+      "kinds": [
+        "cpu_burst",
+        "gpu_info",
+        "npu_switch"
+      ],
+      "response": "proof_r",
+      "timeout_ms": 5000,
+      "fallback": "latest_telemetry"
+    },
+    "proof_r": {
+      "direction": "service->game",
+      "fields": [
+        "id",
+        "kind",
+        "samples"
+      ],
+      "sample_fields": [
+        "cpu_per_core",
+        "power_w",
+        "pred_dev",
+        "pred_ms",
+        "duration_s"
+      ]
+    },
+    "narrate": {
+      "additional_events": [
+        "level_intro",
+        "level_unlock",
+        "side_complete",
+        "fake_ending",
+        "secret_reveal",
+        "final_intro"
+      ]
+    }
+  },
+  "enemy_type_ids": [
+    "thread_mite",
+    "load_crusher",
+    "interrupt_imp",
+    "boss_bottleneck",
+    "pixel_swarm",
+    "polygon_brute",
+    "shader_wisp",
+    "boss_frame_dropper",
+    "echo_drone",
+    "pattern_warden",
+    "cloud_leech",
+    "boss_mirror",
+    "villain_blaze",
+    "villain_venom",
+    "villain_ghost",
+    "boss_cloud_core",
+    "heat_imp",
+    "vent_blocker",
+    "boss_thermal",
+    "dust_bunny",
+    "lint_golem",
+    "boss_clog",
+    "bloat_slime",
+    "tray_hoarder",
+    "boss_hydra",
+    "drain_wraith",
+    "brightness_beast",
+    "boss_vampire"
+  ],
+  "map_markers_and_groups": [
+    "spawn_player",
+    "boss_spawn",
+    "proof_camera",
+    "lane_p_<n>",
+    "lane_e_<n>",
+    "lane_switch_<n>",
+    "arc_pillar_<n>",
+    "district_<n>",
+    "orb_spawn_<n>",
+    "exit_portal_<n>",
+    "cable_anchor_<n>",
+    "fan_tower_<n>",
+    "lava_zone_<n>",
+    "dust_pile_<n>",
+    "autostart_node_<n>",
+    "charge_node_<n>"
+  ],
+  "game_events": [
+    "lane_switched(lane)",
+    "pillar_held(id, held)",
+    "district_rendered(id)",
+    "orb_stolen",
+    "orb_saved",
+    "fan_restarted(id)",
+    "dust_cleared(pct)",
+    "memory_freed(pct)",
+    "node_charged(id)",
+    "cable_cut(id)",
+    "stamp_lit(component)"
+  ],
+  "hud_api": [
+    "show_meter(name, value, max)",
+    "hide_meter(name)",
+    "toast(text, seconds)",
+    "typed_prompt(question)"
+  ],
+  "story": {
+    "framing": "Cloud-chained",
+    "guardrail": "Never claim rivals lack an NPU.",
+    "final_card": [
+      "Intel Core Ultra 5 · 7 · 9, AI PC",
+      "Played on: Core Ultra 5 125H"
+    ],
+    "uncle_wait_years": 10,
+    "uncle_wait_reason": "the right student"
+  }
+}

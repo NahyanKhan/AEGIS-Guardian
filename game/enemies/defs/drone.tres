@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1_def"]
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyDrone.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_def")
+id = "drone"
+display_name = "Drone"
+role = "swarm"
+scene = ExtResource("2_scene")
+model_path = "res://game/characters/assets/models/Leela.gltf"
+visual_scale = 0.85
+faction_id = "drone"
+primary_color = Color(0.3960784, 0.4196078, 0.4470588, 1)
+accent_color = Color(1, 0.6666667, 0, 1)
+max_hp = 30.0
+move_speed = 6
+attack_damage = 6.0
+heavy_damage = 6.0
+telegraph_time = 0.30
+rear_damage_mult = 1.0
+default_adaptivity = 0.25
+shard_reward = 15
+abilities = PackedStringArray("Circle", "Lunge")
+extra_params = {
+"reach": 1.95
+}

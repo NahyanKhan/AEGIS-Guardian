@@ -1,0 +1,45 @@
+{
+  "id": "side_thermal",
+  "title": "Side Mission: Thermal Meltdown",
+  "map": "res://game/world/maps/side_thermal.tscn",
+  "kind": "side",
+  "unlocks": "",
+  "requires": [
+    "cpu"
+  ],
+  "proof": "",
+  "side_tip": "Keep laptop vents unobstructed and fans clean so hybrid cores sustain peak performance without thermal throttling.",
+  "reward_chip": "thermal_guard",
+  "palette": "thermal",
+  "waves": [
+    [
+      {
+        "archetype": "heat_imp",
+        "count": 3,
+        "spawn_zone": "fan_node_0"
+      },
+      {
+        "archetype": "vent_blocker",
+        "count": 1,
+        "spawn_zone": "fan_node_2"
+      }
+    ],
+    [
+      {
+        "archetype": "heat_imp",
+        "count": 2,
+        "spawn_zone": "fan_node_2"
+      },
+      {
+        "archetype": "vent_blocker",
+        "count": 2,
+        "spawn_zone": "fan_node_0"
+      },
+      {
+        "archetype": "boss_thermal",
+        "count": 1,
+        "spawn_zone": "boss_spawn"
+      }
+    ]
+  ]
+}

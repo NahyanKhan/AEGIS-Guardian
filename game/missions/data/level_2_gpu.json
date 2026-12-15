@@ -1,0 +1,74 @@
+{
+  "id": "level_2_gpu",
+  "title": "Level 2: The Render Forge",
+  "map": "res://game/world/maps/level_2_gpu.tscn",
+  "kind": "main",
+  "unlocks": "gpu",
+  "requires": [
+    "cpu"
+  ],
+  "proof": "gpu_info",
+  "side_tip": "",
+  "reward_chip": "",
+  "palette": "gpu",
+  "waves": [
+    [
+      {
+        "archetype": "pixel_swarm",
+        "count": 1,
+        "spawn_zone": "district_0"
+      },
+      {
+        "archetype": "polygon_brute",
+        "count": 1,
+        "spawn_zone": "district_0"
+      }
+    ],
+    [
+      {
+        "archetype": "pixel_swarm",
+        "count": 2,
+        "spawn_zone": "district_1"
+      },
+      {
+        "archetype": "shader_wisp",
+        "count": 1,
+        "spawn_zone": "district_1"
+      }
+    ],
+    [
+      {
+        "archetype": "pixel_swarm",
+        "count": 2,
+        "spawn_zone": "district_2"
+      },
+      {
+        "archetype": "polygon_brute",
+        "count": 1,
+        "spawn_zone": "district_2"
+      },
+      {
+        "archetype": "shader_wisp",
+        "count": 1,
+        "spawn_zone": "district_2"
+      }
+    ],
+    [
+      {
+        "archetype": "boss_frame_dropper",
+        "count": 1,
+        "spawn_zone": "boss_spawn"
+      },
+      {
+        "archetype": "pixel_swarm",
+        "count": 1,
+        "spawn_zone": "district_3"
+      },
+      {
+        "archetype": "shader_wisp",
+        "count": 1,
+        "spawn_zone": "district_3"
+      }
+    ]
+  ]
+}

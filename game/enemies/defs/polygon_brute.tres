@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/gpu/EnemyPolygonBrute.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "polygon_brute"
+display_name = "POLYGON BRUTE"
+role = "heavy"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/George.gltf"
+visual_scale = 1.35
+faction_id = "overmind"
+primary_color = Color(0.16470588, 0.18039216, 0.21960784, 1)
+accent_color = Color(0.00000000, 0.89803922, 1.00000000, 1)
+visual_tags = PackedStringArray("gpu", "crown", "slabs")
+max_hp = 160.0
+move_speed = 3.2
+attack_damage = 22.0
+heavy_damage = 22.0
+telegraph_time = 0.7
+abilities = PackedStringArray("Facet Slam")
+extra_params = {"reach": 3.35, "thresholds": [0.84, 0.68, 0.52, 0.36, 0.20]}

@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://game/proof/ProofMoment.gd" id="1"]
+
+[node name="ProofMoment" type="CanvasLayer"]
+layer = 90
+process_mode = 3
+script = ExtResource("1")

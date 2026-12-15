@@ -1,6 +1,13 @@
 class_name ArmorAttachments
 extends Node
 
+const Config := preload("res://game/powers/PowerModeConfig.gd")
+@export var back_stamps_enabled := false
+var _stamps: Dictionary[String, StandardMaterial3D] = {}
+var _active_mode := "none"
+var _overdrive := false
+var _rail: Node3D
+
 const Palette := preload("res://game/characters/FactionMaterials.gd")
 var style := "aegis"
 var skeleton: Skeleton3D
@@ -29,6 +36,8 @@ func _ready() -> void:
 	_shell = Palette._material(palette[0], false)
 	_trim = Palette._material("7590ad", false)
 	_light = Palette._material(palette[1], true)
+	if style == "aegis":
+		_light = _light.duplicate() as StandardMaterial3D
 	_hot = _light.duplicate() as StandardMaterial3D
 	_gold = Palette._material("FFB800", true)
 	var head := _mount(["Head", "Neck"])
@@ -36,7 +45,10 @@ func _ready() -> void:
 	if not head or not chest:
 		return
 	match style:
-		"aegis": _guardian(head, chest)
+		"aegis":
+			_guardian(head, chest)
+			if back_stamps_enabled:
+				_build_stamps(chest)
 		"titan": _siege(head, chest)
 		"orchard": _valkyrie(head, chest)
 		"overmind": _sovereign(head, chest)
@@ -153,6 +165,69 @@ func _guardian(head: Node3D, chest: Node3D) -> void:
 		_part(arm, Vector3(side*0.78,0,0), Vector3(0.57,1.02,0.57), _shell, "hex", Vector3(0,0,90))
 		for distance in [0.39,1.19]:
 			_part(arm, Vector3(side*distance,0,0), Vector3(0.61,0.085,0.61), _hot, "hex", Vector3(0,0,90))
+
+
+func _build_stamps(chest: Node3D) -> void:
+	_rail = Node3D.new()
+	_rail.name = "BackStamps"
+	chest.add_child(_rail)
+	set_reactor_installed(false)
+	_part(_rail, Vector3.ZERO, Vector3(1.38, 0.48, 0.18), _shell)
+	_part(_rail, Vector3(0, -0.205, -0.096), Vector3(1.21, 0.025, 0.02), _light)
+	for i in Config.COMPONENTS.size():
+		var mode := Config.COMPONENTS[i]
+		var ink := StandardMaterial3D.new()
+		ink.metallic = 0.65
+		ink.roughness = 0.84
+		ink.albedo_color = Color("202e3b")
+		ink.emission = Config.COLORS[mode]
+		_stamps[mode] = ink
+		# Imported rig faces +Z, so positive X appears on the viewer's left.
+		var at := Vector3((1 - i) * 0.43, 0, -0.105)
+		var kind := "fin" if mode == "npu" else "plate"
+		var tilt := Vector3(0, 0, 45) if mode == "gpu" else Vector3.ZERO
+		var size := Vector3(0.23, 0.23, 0.04)
+		if mode == "npu":
+			size = Vector3(0.31, 0.28, 0.04)
+		_part(_rail, at, size * 1.22, _trim, kind, tilt)
+		var stamp := _part(_rail, at + Vector3.FORWARD * 0.016, size, ink, kind, tilt)
+		stamp.name = mode.to_upper()
+
+
+func set_reactor_installed(installed: bool) -> void:
+	if _rail:
+		_rail.position = Vector3(0, 0.51, -1.59) if installed else Vector3(0, 0.28, -1.17)
+
+
+func sync_back_stamps(unlocked_modes: Array[String], active_mode: String, overdrive: bool) -> void:
+	if not _rail:
+		return
+	_active_mode = active_mode
+	_overdrive = overdrive
+	for mode: String in _stamps:
+		var ink := _stamps[mode]
+		ink.emission_enabled = mode in unlocked_modes or overdrive
+		ink.albedo_color = ink.emission if ink.emission_enabled else Color("202e3b")
+		ink.emission_energy_multiplier = 1.0
+	_update_trim()
+
+
+func _update_trim() -> void:
+	var primary: Color = Config.COLORS.get(_active_mode, Config.COLORS.none)
+	var secondary: Color = Config.ACCENTS.get(_active_mode, Config.ACCENTS.none)
+	if _overdrive:
+		var t := fposmod(_time * 1.5, 3.0)
+		var first: Color = Config.COLORS[Config.COMPONENTS[int(t)]]
+		secondary = Config.COLORS[Config.COMPONENTS[(int(t) + 1) % 3]]
+		primary = first.lerp(secondary, t - floorf(t))
+	_light.albedo_color = primary
+	_light.emission = primary
+	_hot.albedo_color = secondary
+	_hot.emission = secondary
+	for mode: String in _stamps:
+		if _overdrive or mode == _active_mode:
+			_stamps[mode].emission_energy_multiplier = 2.8 + 0.8 * sin(_time * 6.0)
+
 
 func _siege(head: Node3D, chest: Node3D) -> void:
 	_trim = Palette._material("243135",false)
@@ -279,6 +354,8 @@ static func wave(source: Node3D, at: Vector3, tint: Color, radius: float, durati
 
 func _process(delta: float) -> void:
 	_time += delta
+	if _rail and (_overdrive or _active_mode != "none"):
+		_update_trim()
 	if _flare > 0.0:
 		_flare = maxf(0.0, _flare - delta)
 		_hot.emission_energy_multiplier = 2.35 if _flare == 0.0 else 3.1 + 0.4*sin(_time*29)
