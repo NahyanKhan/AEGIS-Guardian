@@ -1,4 +1,4 @@
-extends Node
+extends Node3D
 
 signal map_loaded(map_id: String)
 signal map_unloading(map_id: String)
@@ -113,6 +113,7 @@ func go_to(map_id: String, host_parent: Node = null) -> void:
 	host_parent.add_child(current_map_node)
 	_report(map_id, "Warming shaders...", 0.8)
 	await _warm(map_id)
+	await _warm_enemies(map_id)
 	_report(map_id, "Ready", 1.0)
 	await _screen.complete_bar()
 	if not is_instance_valid(current_map_node) or not current_map_node.is_inside_tree():
@@ -122,6 +123,24 @@ func go_to(map_id: String, host_parent: Node = null) -> void:
 	current_map_id = map_id
 	is_loading = false
 	map_loaded.emit(map_id)
+
+
+func _warm_enemies(map_id: String) -> void:
+	if map_id in ["hub", "intro", "opening_cinematic"]:
+		return
+	var factory := get_node_or_null("/root/EnemyFactory")
+	if not factory or not factory.has_method("get_warmup_entries") or not factory.has_method("run_map_warmup"):
+		return
+	var entries: Variant = factory.call("get_warmup_entries", map_id)
+	# CombatWarmupRegistry wraps the roster in a dictionary, even for unknown IDs.
+	# Its level aliases use level1_cpu rather than the loader's level_1_cpu.
+	if entries is Dictionary:
+		if entries.get("enemy_types", []).is_empty() and map_id.begins_with("level_"):
+			map_id = "level" + map_id.trim_prefix("level_")
+			entries = factory.call("get_warmup_entries", map_id)
+		entries = entries.get("enemy_types", [])
+	if entries is Array and not entries.is_empty():
+		await factory.call("run_map_warmup", self, map_id)
 
 
 func _stream(path: String, map_id: String = "") -> Resource:
