@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/battery/EnemyDrainWraith.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "drain_wraith"
+display_name = "DRAIN WRAITH"
+role = "grunt"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Stan.gltf"
+visual_scale = 0.85
+faction_id = "drone"
+primary_color = Color(0.102, 0.078, 0.235, 1)
+accent_color = Color(1, 0.737, 0.133, 1)
+visual_tags = PackedStringArray("battery", "drain_wraith")
+max_hp = 40.0
+move_speed = 6.4
+attack_damage = 7.0
+heavy_damage = 7.0
+telegraph_time = 0.34
+abilities = PackedStringArray("Swipe", "Siphon")
+extra_params = {"reach": 1.75, "energy_drain": 6.0, "pressure": 5.0}

@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/battery/BossPowerVampire.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/George.gltf" id="3"]
+
+[node name="BossPowerVampire" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "boss_vampire"
+max_hp = 450.0
+speed = 3.9
+size_factor = 1.72
+reach = 4.6
+damage = 21.0
+windup = 0.54
+faction = "drone"
+model = ExtResource("3")
+thresholds = PackedFloat32Array(0.66, 0.33)
+accent = Color(1, 0.737, 0.133, 1)

@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/battery/EnemyDrainWraith.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Stan.gltf" id="3"]
+
+[node name="EnemyDrainWraith" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "drain_wraith"
+max_hp = 40.0
+speed = 6.4
+size_factor = 0.85
+reach = 1.75
+damage = 7.0
+windup = 0.34
+faction = "drone"
+model = ExtResource("3")

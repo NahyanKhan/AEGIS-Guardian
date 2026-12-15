@@ -700,6 +700,7 @@ func _thermal_test(key: Key) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_battery_tick(delta)
 	_startup_tick(delta)
 	if not is_instance_valid(_thermal) or not is_instance_valid(player):
 		return
@@ -882,6 +883,122 @@ class Lineup extends CanvasLayer:
 		get_tree().paused = false
 
 
+const Battery := preload("res://game/enemies/battery/BatteryMarkerHelper.gd")
+var _battery: Battery
+
+
+class ChargePad extends Marker3D:
+	var dwell := 0.0
+	var rim: MeshInstance3D
+	var badge := Label3D.new()
+	var lamp := Battery.finish(Battery.GOLD,true)
+
+	func _ready() -> void:
+		rim = Lanes.ring(self,1.45,Battery.GOLD)
+		Lanes.plate(self,Vector3.UP*0.026,Vector3(1.02,0.05,1.52),Battery.finish(Color("122036")))
+		Lanes.plate(self,Vector3(0,0.04,-0.83),Vector3(0.41,0.05,0.16),lamp)
+		for i in 3:
+			Lanes.plate(self,Vector3(0,0.06,0.44-i*0.44),Vector3(0.82,0.04,0.32),lamp)
+		badge.position.y = 0.65
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.pixel_size = 0.005
+		badge.font_size = 30
+		add_child(badge)
+		Battery.set_charged(self,false)
+
+	func set_charged(value: bool) -> void:
+		dwell = 0.0
+		var tint := Battery.CYAN if value else Battery.GOLD
+		rim.material_override.albedo_color = tint
+		rim.material_override.emission = tint
+		lamp.albedo_color = tint
+		lamp.emission = tint
+		badge.modulate = tint
+		badge.text = ("◇ [CHARGED] " if value else "▲ [DRAINED] ") + name.get_slice("_",2)
+
+
+func _battery_owner() -> Battery:
+	if is_instance_valid(boss) and boss.enemy_type == "boss_vampire" and boss.hp > 0 and not boss.is_queued_for_deletion():
+		return boss.get("markers")
+	return _battery
+
+
+func _battery_test(key: Key) -> void:
+	if key == KEY_0:
+		if is_instance_valid(_battery):
+			var pad := _battery.get_nearest_node(player.global_position)
+			if pad and pad.global_position.distance_to(player.global_position) <= 4.0:
+				_recharge(pad)
+				return
+		$CombatHUD.toast("MOVE WITHIN 4 M OF A CHARGE PAD",1.2)
+		return
+	if key == KEY_7 and is_instance_valid(_battery):
+		_battery.hide_meter()
+		var room := _battery.get_parent()
+		remove_child(room)
+		room.queue_free()
+		_battery = null
+		if _restore_dummies and not _dummies_enabled and not is_instance_valid(_dust_room) and not is_instance_valid(_startup_room):
+			_toggle_dummies()
+		return
+	if not is_instance_valid(_battery):
+		if not is_instance_valid(_dust_room) and not is_instance_valid(_startup_room):
+			_restore_dummies = _dummies_enabled
+		if _dummies_enabled:
+			_toggle_dummies()
+		var room := Node3D.new()
+		room.name = "BatteryChamber"
+		add_child(room)
+		_battery = Battery.new()
+		room.add_child(_battery)
+		var spots := [Vector3(-2.5,0,12.1),Vector3(-5,0,5),Vector3(5,0,5)]
+		for i in 3:
+			var pad := ChargePad.new()
+			pad.name = "charge_node_%d" % (i+1)
+			pad.position = spots[i]
+			pad.add_to_group("charge_node")
+			room.add_child(pad)
+	if key == KEY_8:
+		if factory.active_count()+3 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("NEED 3 OPEN SLOTS   /   [7] CLEAR")
+			return
+		for s: int in [-1,1,0]:
+			var kind := "drain_wraith" if s else "brightness_beast"
+			$Wave.add_child(factory.spawn(kind,Vector3(s*2.7,0,8.6) if s else Vector3(-1.9,0,4.1)))
+	elif key == KEY_9:
+		_spawn_boss("boss_vampire")
+	if _battery_owner() == _battery:
+		_battery.display()
+	else:
+		_battery.hide_meter()
+
+
+func _recharge(pad: ChargePad) -> void:
+	_battery_owner().activate(pad)
+	pad.dwell = 0.6
+	if not (is_instance_valid(boss) and boss.enemy_type == "boss_vampire" and boss.get("exposed_left") == 8.0):
+		$CombatHUD.toast("◇ BATTERY +25%",0.9)
+
+
+func _battery_tick(delta: float) -> void:
+	if not is_instance_valid(_battery):
+		return
+	if _battery.monitoring:
+		_battery.drain(delta)
+	if not is_instance_valid(player) or player.combat.hp <= 0.0:
+		return
+	for pad in _battery.get_parent().get_children():
+		if not pad is ChargePad:
+			continue
+		Battery.size_badge(pad.badge)
+		if player.global_position.distance_to(pad.global_position) > 1.45:
+			pad.dwell = 0.0
+		elif pad.dwell < 0.6:
+			pad.dwell += delta
+			if pad.dwell >= 0.599999:
+				_recharge(pad)
+
+
 const Startup := preload("res://game/enemies/startup/StartupMarkerHelper.gd")
 var _startup_room: Node3D
 var _startup: Startup
@@ -955,11 +1072,11 @@ func _startup_test(key: Key) -> void:
 		_startup_room.queue_free()
 		_startup_room = null
 		_startup = null
-		if _restore_dummies and not _dummies_enabled and not is_instance_valid(_dust_room):
+		if _restore_dummies and not _dummies_enabled and not is_instance_valid(_dust_room) and not is_instance_valid(_battery):
 			_toggle_dummies()
 		return
 	if not is_instance_valid(_startup_room):
-		if not is_instance_valid(_dust_room):
+		if not is_instance_valid(_dust_room) and not is_instance_valid(_battery):
 			_restore_dummies = _dummies_enabled
 		if _dummies_enabled:
 			_toggle_dummies()
@@ -1057,11 +1174,11 @@ func _dust_test(key: Key) -> void:
 		remove_child(_dust_room)
 		_dust_room.queue_free()
 		_dust_room = null
-		if _restore_dummies and not _dummies_enabled and not is_instance_valid(_startup_room):
+		if _restore_dummies and not _dummies_enabled and not is_instance_valid(_startup_room) and not is_instance_valid(_battery):
 			_toggle_dummies()
 		return
 	if not is_instance_valid(_dust_room):
-		if not is_instance_valid(_startup_room):
+		if not is_instance_valid(_startup_room) and not is_instance_valid(_battery):
 			_restore_dummies = _dummies_enabled
 		if _dummies_enabled:
 			_toggle_dummies()
@@ -1118,6 +1235,10 @@ func _input(event: InputEvent) -> void:
 	if $CombatHUD/Prompt.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.shift_pressed and event.keycode in [KEY_7,KEY_8,KEY_9,KEY_0]:
+			get_viewport().set_input_as_handled()
+			_battery_test(event.keycode)
+			return
 		if event.shift_pressed and (event.keycode in [KEY_4, KEY_5, KEY_6] or (event.keycode == KEY_E and is_instance_valid(_startup_room))):
 			get_viewport().set_input_as_handled()
 			_startup_test(event.keycode)
@@ -1236,11 +1357,13 @@ func _process(delta: float) -> void:
 		_power_hint.text = "[%s] Air Blast %s   [Shift+1] Piles   [Shift+2] Squad   [Shift+3] Clog" % [Dust.input_label(), air]
 	if is_instance_valid(_startup_room):
 		_power_hint.text = "[Shift+4] Nodes   [Shift+5] Squad   [Shift+6] Hydra   [Shift+E] Disable within 4 m"
+	if is_instance_valid(_battery):
+		_power_hint.text = "[Shift+7] Pads   [Shift+8] Squad   [Shift+9] Vampire   [Shift+0] Charge within 4 m"
 	if is_instance_valid(_cpu_lanes):
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
 		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
-	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal", "boss_clog", "boss_hydra"] and boss.hp > 0:
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal", "boss_clog", "boss_hydra", "boss_vampire"] and boss.hp > 0:
 		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:

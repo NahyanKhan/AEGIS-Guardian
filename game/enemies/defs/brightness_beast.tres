@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/battery/EnemyBrightnessBeast.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "brightness_beast"
+display_name = "BRIGHTNESS BEAST"
+role = "heavy"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Mike.gltf"
+visual_scale = 1.32
+faction_id = "drone"
+primary_color = Color(0.067, 0.071, 0.094, 1)
+accent_color = Color(1, 0.737, 0.133, 1)
+visual_tags = PackedStringArray("battery", "brightness_beast")
+max_hp = 150.0
+move_speed = 3.1
+attack_damage = 18.0
+heavy_damage = 18.0
+telegraph_time = 0.62
+abilities = PackedStringArray("Radiant Slam", "Glare Flash")
+extra_params = {"reach": 2, "flash_interval": 7.5, "charge_time": 1.1}

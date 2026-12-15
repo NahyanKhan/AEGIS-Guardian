@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/battery/BossPowerVampire.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "boss_vampire"
+display_name = "POWER VAMPIRE"
+role = "boss"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/George.gltf"
+visual_scale = 1.72
+faction_id = "drone"
+primary_color = Color(0.36, 0.03, 0.09, 1)
+accent_color = Color(1, 0.737, 0.133, 1)
+visual_tags = PackedStringArray("battery", "boss_vampire")
+max_hp = 450.0
+move_speed = 3.9
+attack_damage = 21.0
+heavy_damage = 21.0
+telegraph_time = 0.54
+abilities = PackedStringArray("Siphon Lunge", "Energy Beam", "Low-Power Overdraw")
+boss_phase_thresholds = PackedFloat32Array(0.66, 0.33)
+extra_params = {"reach": 4.6, "special_interval": 4.5}
