@@ -3,6 +3,9 @@ extends Node
 const RATE := 22050
 # Start and end frequencies, duration, noise mix, harmonic ratio.
 const CUES := {
+	"chip_root": [523.25, 523.25, 0.32, 0.0, 2.0],
+	"chip_third": [659.25, 659.25, 0.34, 0.0, 2.0],
+	"chip_fifth": [783.99, 783.99, 0.52, 0.0, 2.0],
 	"swing_light": [760, 130, 0.14, 0.78, 2.0],
 	"swing_heavy": [420, 52, 0.27, 0.69, 1.5],
 	"hit_light": [280, 63, 0.11, 0.34, 2.1],

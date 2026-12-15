@@ -40,5 +40,11 @@ position = Vector3(0, 0.05, 10)
 
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="BoardRoot"]
 
+[node name="patrol_spawn_0" type="Marker3D" parent="BoardRoot" groups=["patrol_spawn"]]
+position = Vector3(-9, 0.05, 7)
+
+[node name="patrol_spawn_1" type="Marker3D" parent="BoardRoot" groups=["patrol_spawn"]]
+position = Vector3(9, 0.05, 7)
+
 [node name="HUD" type="CanvasLayer" parent="."]
 layer = 10
