@@ -8,6 +8,9 @@ const EnemyDefinition := preload("res://game/enemies/EnemyDef.gd")
 const DEF_DIR := "res://game/enemies/defs/"
 # Explicit dependencies keep the shipped roster in dependency-only exports.
 const BUILTIN_DEFS := [
+	preload("res://game/enemies/defs/dust_bunny.tres"),
+	preload("res://game/enemies/defs/lint_golem.tres"),
+	preload("res://game/enemies/defs/boss_clog.tres"),
 	preload("res://game/enemies/defs/heat_imp.tres"),
 	preload("res://game/enemies/defs/vent_blocker.tres"),
 	preload("res://game/enemies/defs/boss_thermal.tres"),

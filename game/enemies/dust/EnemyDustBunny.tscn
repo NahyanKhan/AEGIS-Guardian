@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/dust/EnemyDustBunny.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Leela.gltf" id="3"]
+
+[node name="EnemyDustBunny" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "dust_bunny"
+max_hp = 28.0
+speed = 6.8
+size_factor = 0.75
+reach = 1.6
+damage = 6.0
+windup = 0.32
+faction = "drone"
+model = ExtResource("3")

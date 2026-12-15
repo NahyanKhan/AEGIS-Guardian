@@ -881,6 +881,87 @@ class Lineup extends CanvasLayer:
 		get_tree().paused = false
 
 
+const Dust := preload("res://game/enemies/dust/DustMarkerHelper.gd")
+var _dust_room: Node3D
+var _restore_dummies := false
+
+
+class DustPile extends Marker3D:
+	var mound := Node3D.new()
+	var rim: MeshInstance3D
+	var badge := Label3D.new()
+	var animation: Tween
+
+	func _ready() -> void:
+		add_child(mound)
+		var sand := Dust.finish(Dust.SAND)
+		var grit := Dust.finish(Color("786552"))
+		Dust.tuft(mound, Vector3(0,0.24,0), Vector3(1.57,0.94,1.31), sand)
+		for i in 8:
+			var a := TAU*i/8
+			Dust.tuft(mound, Vector3(cos(a)*0.59,0.1,sin(a)*0.59), Vector3(0.83,0.54,0.73), sand if i%2 else grit)
+		rim = Lanes.ring(self, 1.04, Dust.GOLD)
+		badge.position.y = 0.95
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.pixel_size = 0.006
+		badge.font_size = 28
+		add_child(badge)
+		_display(true)
+
+	func _display(full: bool) -> void:
+		var tint := Dust.GOLD if full else Dust.CYAN
+		rim.material_override.albedo_color = tint
+		rim.material_override.emission = tint
+		badge.modulate = tint
+		badge.text = ("■ DUST " if full else "◇ CLEAR ") + name.get_slice("_", 2)
+		if animation:
+			animation.kill()
+		animation = create_tween()
+		animation.tween_property(mound, "scale:y", 1.0 if full else 0.035, 0.19)
+
+	func clear_dust() -> void:
+		_display(false)
+
+	func regrow_dust() -> void:
+		_display(true)
+
+
+func _dust_test(key: Key) -> void:
+	if key == KEY_1 and is_instance_valid(_dust_room):
+		remove_child(_dust_room)
+		_dust_room.queue_free()
+		_dust_room = null
+		if _restore_dummies and not _dummies_enabled:
+			_toggle_dummies()
+		return
+	if not is_instance_valid(_dust_room):
+		_restore_dummies = _dummies_enabled
+		if _dummies_enabled:
+			_toggle_dummies()
+		_dust_room = Node3D.new()
+		_dust_room.name = "DustChamber"
+		add_child(_dust_room)
+		var spots := [Vector3(0,0,10), Vector3(-3,0,3), Vector3(3,0,3), Vector3(0,0,-3)]
+		for i in 4:
+			var pile := DustPile.new()
+			pile.name = "dust_pile_%d" % (i+1)
+			pile.position = spots[i]
+			pile.add_to_group("dust_pile")
+			_dust_room.add_child(pile)
+	if key == KEY_2:
+		if factory.active_count() + 3 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("NEED 3 OPEN SLOTS   /   [7] CLEAR")
+			return
+		for s: int in [-1, 1, 0]:
+			var kind := "lint_golem" if s == 0 else "dust_bunny"
+			var at := Vector3(s*2.4,0,5 if s else 3)
+			$Wave.add_child(factory.spawn(kind, at))
+	elif key == KEY_3:
+		_spawn_boss("boss_clog")
+	else:
+		$CombatHUD.toast("DUST CHAMBER   /   %s  AIR BLAST" % Dust.input_label(), 1.4)
+
+
 var _warmup_status := "[Del] Warm combat"
 var _warming := false
 
@@ -910,6 +991,10 @@ func _input(event: InputEvent) -> void:
 	if $CombatHUD/Prompt.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.shift_pressed and event.keycode in [KEY_1, KEY_2, KEY_3]:
+			get_viewport().set_input_as_handled()
+			_dust_test(event.keycode)
+			return
 		match event.keycode:
 			KEY_DELETE:
 				get_viewport().set_input_as_handled()
@@ -1015,11 +1100,14 @@ func _process(delta: float) -> void:
 		_power_hint.text = "[V] Activate Overdrive   %.1f s" % _prime_left
 	else:
 		_power_hint.text = "[F3] Prime  [V] Drive  [F9] HUD  [F10] Prompt  [F12] Lineup  [Tab] Info"
+	if is_instance_valid(_dust_room):
+		var air := "READY" if player.combat.air_remaining <= 0.0 else "%.1fs" % player.combat.air_remaining
+		_power_hint.text = "[%s] Air Blast %s   [Shift+1] Piles   [Shift+2] Squad   [Shift+3] Clog" % [Dust.input_label(), air]
 	if is_instance_valid(_cpu_lanes):
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
 		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
-	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal"] and boss.hp > 0:
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal", "boss_clog"] and boss.hp > 0:
 		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
@@ -1084,6 +1172,7 @@ func _process(delta: float) -> void:
 	var top := "—"
 	if not probs.is_empty() and probs.max() > 0.0:
 		top = link.ACTIONS[probs.find(probs.max())]
+	panel.text += "\nDust: Shift+1 Piles   Shift+2 Squad   Shift+3 Clog   %s Blast" % Dust.input_label()
 	panel.text += "\n%s   %.1f MiB   %d prims" % [_warmup_status,
 		OS.get_static_memory_usage() / 1048576.0, get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)]
 	panel.text += "\nAI Link: %s  |  U %s" % [mode, "Resume UDP" if link.forced_fallback else "Force local"]

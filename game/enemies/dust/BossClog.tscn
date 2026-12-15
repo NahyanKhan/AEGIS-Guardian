@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/dust/BossClog.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/George.gltf" id="3"]
+
+[node name="BossClog" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "boss_clog"
+max_hp = 440.0
+speed = 3.4
+size_factor = 1.7
+reach = 3.2
+damage = 22.0
+windup = 0.65
+faction = "drone"
+model = ExtResource("3")
+thresholds = PackedFloat32Array(0.66, 0.33)
+accent = Color(1, 0.65, 0.18, 1)

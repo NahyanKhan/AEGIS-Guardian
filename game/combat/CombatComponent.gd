@@ -195,6 +195,69 @@ func _outgoing(hit: Hit, source: Strike) -> void:
 	feedback.emit(target.global_position + Vector3.UP * 1.9, hit.damage, kind)
 
 
+const Dust := preload("res://game/enemies/dust/DustMarkerHelper.gd")
+const AIR_RANGE := 6.5
+const AIR_ANGLE := deg_to_rad(55.0)
+var air_remaining := 0.0
+var _dust: Dust
+
+
+func _in_blast(origin: Vector3, forward: Vector3, point: Vector3) -> bool:
+	var offset := point - origin
+	offset.y = 0.0
+	if offset.length_squared() > AIR_RANGE * AIR_RANGE or absf(point.y - origin.y) > 2.5:
+		return false
+	if offset.is_zero_approx():
+		return true
+	if offset.normalized().dot(forward) + 0.00001 < cos(AIR_ANGLE):
+		return false
+	var start := origin + Vector3.UP
+	var ray := PhysicsRayQueryParameters3D.create(start, start + offset, 1)
+	var body := get_parent() as Node3D
+	return body.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+
+func air_blast(direction: Vector3) -> bool:
+	direction.y = 0.0
+	if locked() or air_remaining > 0.0 or stamina < 12.0 or direction.is_zero_approx():
+		return false
+	var body := get_parent() as Node3D
+	var origin := body.global_position
+	var forward := direction.normalized()
+	stamina -= 12.0
+	air_remaining = 1.8
+	if not _dust:
+		_dust = Dust.new()
+		add_child(_dust)
+	Dust.wind(body, origin, forward, AIR_RANGE, AIR_ANGLE)
+	var hud := Dust.hud(get_tree())
+	if hud and "banner" in hud and hud.banner.text.begins_with("DUST CLOUD"):
+		hud.toast("AIR CLEAR", 0.45)
+	for pile in _dust.get_active_dust_piles():
+		if is_instance_valid(pile) and _in_blast(origin, forward, pile.global_position):
+			_dust.clear_pile(pile)
+	for target in get_tree().get_nodes_in_group("enemies"):
+		if not target is Node3D or target.is_queued_for_deletion():
+			continue
+		var receiver := target.get_node_or_null("Hurtbox") as Receiver
+		if not receiver or receiver.is_invincible or not _in_blast(origin, forward, target.global_position):
+			continue
+		var away: Vector3 = target.global_position - origin
+		away.y = 0.0
+		var hit := Hit.new()
+		hit.attacker = body
+		hit.damage = 8.0
+		hit.direction = forward if away.is_zero_approx() else away.normalized()
+		hit.knockback = 11.0
+		if target.has_method("on_air_blast"):
+			target.call("on_air_blast", origin, forward, 1.0)
+		if is_instance_valid(receiver) and not receiver.is_invincible:
+			receiver.receive(hit)
+			if not hit.evaded:
+				feedback.emit(origin + away + Vector3.UP, hit.damage, "blocked" if hit.blocked else "normal")
+	return true
+
+
 func special(stats: Stats) -> bool:
 	if not surge or locked() or special_remaining > 0.0 or stats.energy < special_cost:
 		return false
@@ -420,6 +483,7 @@ func start_reboot() -> void:
 
 
 func reset() -> void:
+	air_remaining = 0.0
 	_end_perfect_dodge()
 	freeze_left = 0.0
 	reboot_left = 0.0
@@ -438,6 +502,9 @@ func reset() -> void:
 
 # Called by the body before move_and_slide, once per physics tick.
 func tick(delta: float, moving: bool) -> void:
+	air_remaining = maxf(0.0, air_remaining - delta)
+	if air_remaining < 0.000001:
+		air_remaining = 0.0
 	motion = Vector3.ZERO
 	if freeze_left > 0.0:
 		freeze_left = maxf(0, freeze_left - delta)

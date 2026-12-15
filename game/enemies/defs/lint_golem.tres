@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/dust/EnemyLintGolem.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "lint_golem"
+display_name = "LINT GOLEM"
+role = "heavy"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Mike.gltf"
+visual_scale = 1.32
+faction_id = "drone"
+primary_color = Color(0.32, 0.3, 0.27, 1)
+accent_color = Color(1, 0.65, 0.18, 1)
+visual_tags = PackedStringArray("dust", "lint_golem")
+max_hp = 150.0
+move_speed = 3
+attack_damage = 19.0
+heavy_damage = 19.0
+telegraph_time = 0.62
+abilities = PackedStringArray("Matted Slam", "Lint Armour")
+extra_params = {"reach": 1.9}

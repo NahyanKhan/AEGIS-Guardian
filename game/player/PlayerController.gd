@@ -398,6 +398,13 @@ func _special_input(event: InputEvent) -> bool:
 	return event is InputEventJoypadButton and event.button_index == JOY_BUTTON_RIGHT_SHOULDER
 
 
+func _air_input(event: InputEvent) -> bool:
+	if InputMap.has_action("air_blast"):
+		return event.is_action_pressed("air_blast")
+	# R remains available for Arc Surge.
+	return event is InputEventKey and event.keycode == KEY_CTRL
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo() or movement_locked or combat.freeze_left > 0.0 or combat.hp <= 0.0 or combat.reboot_left > 0:
 		return
@@ -409,6 +416,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_pressed() and is_instance_valid(locked_target):
 		_track_target()
 	if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if event.is_pressed() and _air_input(event):
+		if combat.air_blast(get_facing_direction()):
+			character_animator.play_combo(1)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_pressed() and _special_input(event):
 		combat.special(stats)

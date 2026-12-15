@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/dust/EnemyDustBunny.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "dust_bunny"
+display_name = "DUST BUNNY"
+role = "grunt"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Leela.gltf"
+visual_scale = 0.75
+faction_id = "drone"
+primary_color = Color(0.64, 0.55, 0.46, 1)
+accent_color = Color(1, 0.65, 0.18, 1)
+visual_tags = PackedStringArray("dust", "dust_bunny")
+max_hp = 28.0
+move_speed = 6.8
+attack_damage = 6.0
+heavy_damage = 6.0
+telegraph_time = 0.32
+abilities = PackedStringArray("Dust Puff")
+extra_params = {"reach": 1.6}

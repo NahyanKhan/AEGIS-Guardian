@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/dust/BossClog.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "boss_clog"
+display_name = "THE CLOG"
+role = "boss"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/George.gltf"
+visual_scale = 1.7
+faction_id = "drone"
+primary_color = Color(0.32, 0.3, 0.27, 1)
+accent_color = Color(1, 0.65, 0.18, 1)
+visual_tags = PackedStringArray("dust", "boss_clog")
+max_hp = 440.0
+move_speed = 3.4
+attack_damage = 22.0
+heavy_damage = 22.0
+telegraph_time = 0.65
+abilities = PackedStringArray("Dust Slam", "Dust Wave", "Compacted Dust Shield")
+boss_phase_thresholds = PackedFloat32Array(0.66, 0.33)
+extra_params = {"reach": 3.2, "special_interval": 5.0}
