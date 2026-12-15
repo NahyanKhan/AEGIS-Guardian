@@ -8,6 +8,9 @@ const EnemyDefinition := preload("res://game/enemies/EnemyDef.gd")
 const DEF_DIR := "res://game/enemies/defs/"
 # Explicit dependencies keep the shipped roster in dependency-only exports.
 const BUILTIN_DEFS := [
+	preload("res://game/enemies/defs/bloat_slime.tres"),
+	preload("res://game/enemies/defs/tray_hoarder.tres"),
+	preload("res://game/enemies/defs/boss_hydra.tres"),
 	preload("res://game/enemies/defs/dust_bunny.tres"),
 	preload("res://game/enemies/defs/lint_golem.tres"),
 	preload("res://game/enemies/defs/boss_clog.tres"),
@@ -277,6 +280,8 @@ func spawn(type: String, pos: Vector3, params: Dictionary = {}) -> CharacterBody
 	body.eid = eid
 	if body is Boss:
 		body.factory = self
+	elif "startup_factory" in body:
+		body.startup_factory = self
 	if not ally:
 		body.tree_exiting.connect(_release_lock.bind(body))
 	_issued.append(weakref(body))

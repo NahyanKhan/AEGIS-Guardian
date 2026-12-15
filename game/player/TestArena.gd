@@ -700,6 +700,7 @@ func _thermal_test(key: Key) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_startup_tick(delta)
 	if not is_instance_valid(_thermal) or not is_instance_valid(player):
 		return
 	for fan in _thermal.get_fan_towers():
@@ -881,6 +882,131 @@ class Lineup extends CanvasLayer:
 		get_tree().paused = false
 
 
+const Startup := preload("res://game/enemies/startup/StartupMarkerHelper.gd")
+var _startup_room: Node3D
+var _startup: Startup
+var _arena_memory := false
+
+
+class Terminal extends Marker3D:
+	const Receiver := preload("res://game/combat/Hurtbox.gd")
+	var markers: Startup
+	var online := true
+	var lamp := Startup.finish(Startup.AMBER, true)
+	var label := Label3D.new()
+	var receiver := Receiver.new()
+
+	func _ready() -> void:
+		var dark := Startup.finish(Startup.INK)
+		var teal := Startup.finish(Startup.TEAL)
+		Lanes.plate(self, Vector3(0,0.13,0), Vector3(1.25,0.26,1.25), dark)
+		Lanes.plate(self, Vector3(0,0.63,0), Vector3(0.64,1.1,0.64), teal)
+		Lanes.plate(self, Vector3(0,1.2,0), Vector3(1.21,0.22,1.21), dark)
+		Lanes.plate(self, Vector3(0,1.37,0), Vector3(1.05,0.1,1.05), lamp)
+		for s: int in [-1,1]:
+			Lanes.plate(self, Vector3(s*0.14,1.72,0), Vector3(0.13,0.51,0.18), lamp, 36*s)
+		label.position.y = 2.32
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size = 30
+		label.pixel_size = 0.0045
+		add_child(label)
+		var collider := CollisionShape3D.new()
+		var shape := CylinderShape3D.new()
+		shape.height = 1.9
+		shape.radius = 0.64
+		collider.shape = shape
+		collider.position.y = 0.95
+		receiver.add_child(collider)
+		add_child(receiver)
+		receiver.hit_received.connect(_strike)
+		set_autostart_active(true)
+
+	func _strike(hit: Hit) -> void:
+		if online and is_instance_valid(hit.attacker) and hit.attacker.is_in_group("player"):
+			markers.disable(self)
+		else:
+			hit.evaded = true
+
+	func is_autostart_active() -> bool:
+		return online
+
+	func set_autostart_active(enabled: bool) -> void:
+		online = enabled
+		receiver.set_deferred("monitorable", enabled)
+		lamp.albedo_color = Startup.AMBER if online else Startup.INK
+		lamp.emission_enabled = online
+		label.modulate = Startup.AMBER if online else Color("98adbd")
+		label.text = "NODE %s\n" % name.get_slice("_", 2) + ("[▲ ON — DISABLE]" if online else "[■ OFF]")
+
+
+func _startup_test(key: Key) -> void:
+	if key == KEY_E:
+		var nearest := _startup.get_nearest_active_node(player.global_position)
+		if nearest and player.global_position.distance_to(nearest.global_position) <= 4.0:
+			_startup.disable(nearest)
+			if _arena_memory:
+				_startup.display()
+		else:
+			$CombatHUD.toast("MOVE WITHIN 4 M OF AN ONLINE NODE", 1.1)
+		return
+	if key == KEY_4 and is_instance_valid(_startup_room):
+		_arena_memory = false
+		remove_child(_startup_room)
+		_startup_room.queue_free()
+		_startup_room = null
+		_startup = null
+		if _restore_dummies and not _dummies_enabled and not is_instance_valid(_dust_room):
+			_toggle_dummies()
+		return
+	if not is_instance_valid(_startup_room):
+		if not is_instance_valid(_dust_room):
+			_restore_dummies = _dummies_enabled
+		if _dummies_enabled:
+			_toggle_dummies()
+		_startup_room = Node3D.new()
+		_startup_room.name = "StartupChamber"
+		add_child(_startup_room)
+		_startup = Startup.new()
+		_startup_room.add_child(_startup)
+		var spots := [Vector3(2.55,0,12.05), Vector3(-7,0,1), Vector3(7,0,1)]
+		for i in 3:
+			var terminal := Terminal.new()
+			terminal.name = "autostart_node_%d" % (i+1)
+			terminal.position = spots[i]
+			terminal.markers = _startup
+			terminal.add_to_group("autostart_node")
+			_startup_room.add_child(terminal)
+		_arena_memory = not get_tree().has_group("startup_hydras")
+		if _arena_memory:
+			_startup.display()
+	if key == KEY_5:
+		if factory.active_count() + 3 > Factory.MAX_ACTIVE_ENEMIES:
+			$CombatHUD.toast("NEED 3 OPEN SLOTS   /   [7] CLEAR")
+			return
+		if not get_tree().has_group("startup_hydras"):
+			_arena_memory = true
+		for s: int in [-1, 1, 0]:
+			var kind := "tray_hoarder" if s == 0 else "bloat_slime"
+			$Wave.add_child(factory.spawn(kind, Vector3(s*2.2,0,7.0) if s else Vector3(-4.2,0,3.4)))
+	elif key == KEY_6:
+		_spawn_boss("boss_hydra")
+		if is_instance_valid(boss) and boss.enemy_type == "boss_hydra":
+			_arena_memory = false
+			_startup.hide_meter()
+	else:
+		$CombatHUD.toast("STARTUP CHAMBER   /   SHIFT + E   DISABLE", 1.3)
+
+
+func _startup_tick(delta: float) -> void:
+	if not _arena_memory or not is_instance_valid(_startup):
+		return
+	if get_tree().has_group("startup_hydras"):
+		_arena_memory = false
+		return
+	_startup.memory_pct = minf(100.0, _startup.memory_pct + _startup.get_memory_pressure()*delta)
+	_startup.display()
+
+
 const Dust := preload("res://game/enemies/dust/DustMarkerHelper.gd")
 var _dust_room: Node3D
 var _restore_dummies := false
@@ -931,11 +1057,12 @@ func _dust_test(key: Key) -> void:
 		remove_child(_dust_room)
 		_dust_room.queue_free()
 		_dust_room = null
-		if _restore_dummies and not _dummies_enabled:
+		if _restore_dummies and not _dummies_enabled and not is_instance_valid(_startup_room):
 			_toggle_dummies()
 		return
 	if not is_instance_valid(_dust_room):
-		_restore_dummies = _dummies_enabled
+		if not is_instance_valid(_startup_room):
+			_restore_dummies = _dummies_enabled
 		if _dummies_enabled:
 			_toggle_dummies()
 		_dust_room = Node3D.new()
@@ -991,6 +1118,10 @@ func _input(event: InputEvent) -> void:
 	if $CombatHUD/Prompt.visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.shift_pressed and (event.keycode in [KEY_4, KEY_5, KEY_6] or (event.keycode == KEY_E and is_instance_valid(_startup_room))):
+			get_viewport().set_input_as_handled()
+			_startup_test(event.keycode)
+			return
 		if event.shift_pressed and event.keycode in [KEY_1, KEY_2, KEY_3]:
 			get_viewport().set_input_as_handled()
 			_dust_test(event.keycode)
@@ -1103,11 +1234,13 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_dust_room):
 		var air := "READY" if player.combat.air_remaining <= 0.0 else "%.1fs" % player.combat.air_remaining
 		_power_hint.text = "[%s] Air Blast %s   [Shift+1] Piles   [Shift+2] Squad   [Shift+3] Clog" % [Dust.input_label(), air]
+	if is_instance_valid(_startup_room):
+		_power_hint.text = "[Shift+4] Nodes   [Shift+5] Squad   [Shift+6] Hydra   [Shift+E] Disable within 4 m"
 	if is_instance_valid(_cpu_lanes):
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
 		_power_hint.text = "INTERRUPTED  /  %.1f s" % player.combat.stun
-	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal", "boss_clog"] and boss.hp > 0:
+	if is_instance_valid(boss) and boss.enemy_type in ["boss_bottleneck", "boss_frame_dropper", "boss_mirror", "boss_cloud_core", "boss_thermal", "boss_clog", "boss_hydra"] and boss.hp > 0:
 		$CombatHUD.title.text = boss.enemy_def.display_name
 	_sync_banner = maxf(0.0, _sync_banner - delta)
 	if not $Debug.visible:
@@ -1172,6 +1305,7 @@ func _process(delta: float) -> void:
 	var top := "—"
 	if not probs.is_empty() and probs.max() > 0.0:
 		top = link.ACTIONS[probs.find(probs.max())]
+	panel.text += "\nStartup: Shift+4 Nodes   Shift+5 Squad   Shift+6 Hydra   Shift+E Disable"
 	panel.text += "\nDust: Shift+1 Piles   Shift+2 Squad   Shift+3 Clog   %s Blast" % Dust.input_label()
 	panel.text += "\n%s   %.1f MiB   %d prims" % [_warmup_status,
 		OS.get_static_memory_usage() / 1048576.0, get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)]

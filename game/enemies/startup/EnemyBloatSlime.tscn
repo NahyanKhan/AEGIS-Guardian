@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://game/enemies/EnemyBase.tscn" id="1"]
+[ext_resource type="Script" path="res://game/enemies/startup/EnemyBloatSlime.gd" id="2"]
+[ext_resource type="PackedScene" path="res://game/characters/assets/models/Leela.gltf" id="3"]
+
+[node name="EnemyBloatSlime" instance=ExtResource("1")]
+script = ExtResource("2")
+enemy_type = "bloat_slime"
+max_hp = 48.0
+speed = 4.8
+size_factor = 0.95
+reach = 2.2
+damage = 8.0
+windup = 0.36
+faction = "drone"
+model = ExtResource("3")

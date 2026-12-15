@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="EnemyDef" format=3]
+
+[ext_resource type="Script" path="res://game/enemies/EnemyDef.gd" id="1"]
+[ext_resource type="PackedScene" path="res://game/enemies/startup/EnemyTrayHoarder.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "tray_hoarder"
+display_name = "TRAY HOARDER"
+role = "heavy"
+scene = ExtResource("2")
+model_path = "res://game/characters/assets/models/Mike.gltf"
+visual_scale = 1.32
+faction_id = "drone"
+primary_color = Color(0.078431, 0.721569, 0.65098, 1)
+accent_color = Color(0.960784, 0.619608, 0.043137, 1)
+visual_tags = PackedStringArray("startup", "tray_hoarder")
+max_hp = 155.0
+move_speed = 2.9
+attack_damage = 19.0
+heavy_damage = 19.0
+telegraph_time = 0.62
+abilities = PackedStringArray("Tray Slam", "Memory Drain")
+extra_params = {"reach": 2, "pressure": 8.0, "spawn_interval": 9.0}
