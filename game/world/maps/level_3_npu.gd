@@ -35,8 +35,11 @@ var _asking := false
 var _reveal := ColorRect.new()
 var _answer := LineEdit.new()
 var _flash := ColorRect.new()
-var _avatar: CharacterBody3D
-var _camera: Camera3D
+@onready var _rig := preload("res://game/world/maps/v3_player_attach.gd").new()
+var _avatar: CharacterBody3D:
+	get: return _rig.body
+var _camera: Camera3D:
+	get: return _rig.camera if _avatar else null
 var _tactical := false
 var _combat_hud: Node
 var _heading := Label.new()
@@ -62,7 +65,8 @@ func _ready() -> void:
 		layout.portals[i].body_entered.connect(_portal_entered.bind(i))
 	_build_ui()
 	_build_prompt()
-	_preview.call_deferred()
+	_rig.attach($spawn_player)
+	_set_view(false)
 	_find_hud.call_deferred()
 	get_tree().node_added.connect(_added)
 	if loader.is_loading:
@@ -113,56 +117,12 @@ func _exit_tree() -> void:
 			_combat_hud.cancel_typed_prompt()
 
 
-func _preview() -> void:
-	if not is_inside_tree() or get_tree().get_first_node_in_group("player"):
-		return
-	_avatar = layout.avatar($spawn_player.position)
-	_camera = Camera3D.new()
-	_camera.name = "PreviewCamera"
-	add_child(_camera)
-	_set_view(false)
-	_camera.make_current()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
 func _set_view(tactical: bool) -> void:
 	_tactical = tactical
-	if tactical:
-		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_camera.size = 65.0
-		_camera.position = Vector3(0,76,47)
-		_camera.look_at(global_position)
-	else:
-		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		_camera.fov = 60.0
-		_camera.global_position = _avatar.global_position + Vector3(0,7,11.5)
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
+	_rig.tactical(tactical)
 	for surface in layout.south_wall:
 		surface.visible = tactical
 	_update_ui()
-
-
-func _process(delta: float) -> void:
-	if not _camera:
-		return
-	var player := get_tree().get_first_node_in_group("player")
-	if player:
-		var external := player.find_children("*","Camera3D",true,false)
-		if not external.is_empty():
-			if _camera.current:
-				external[0].make_current()
-			_camera.queue_free()
-			_camera = null
-			_avatar.queue_free()
-			_avatar = null
-			for surface in layout.south_wall:
-				surface.show()
-			_update_ui()
-			return
-	if not _tactical and _camera.current:
-		var target := _avatar.global_position + Vector3(0,7,11.5)
-		_camera.global_position = _camera.global_position.lerp(target, 1.0-exp(-12.0*delta))
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
 
 
 func get_warmup_resources() -> Array:
@@ -235,7 +195,7 @@ func get_vault_energy() -> float:
 
 
 func _mode() -> String:
-	if power and power.current in RATES and not _avatar:
+	if power and power.current in RATES:
 		return power.current
 	return _preview_mode
 
@@ -248,6 +208,7 @@ func play_secret_reveal() -> void:
 	if _state != "ready":
 		return
 	_asking = true
+	_rig.lock(true)
 	_flash.show()
 	_flash.color.a = 0.52
 	create_tween().tween_property(_flash,"color:a",0.0,0.48)
@@ -279,6 +240,7 @@ func submit_secret_answer(answer: String) -> bool:
 		_prompt()
 		return false
 	_asking = false
+	_rig.lock(false)
 	progress.secret_unlocked = true
 	if not progress.save_progress(progress._autosave_path):
 		push_warning("Vault: cannot save secret unlock")
@@ -300,8 +262,7 @@ func start_level() -> void:
 	if _state == "active" or _asking:
 		return
 	if _avatar:
-		_avatar.position = $spawn_player.position
-		_avatar.velocity = Vector3.ZERO
+		_rig.reset()
 	_result.hide()
 	_state = "active"
 	wave = 0
@@ -401,9 +362,6 @@ func _physics_process(delta: float) -> void:
 	if loader.is_loading or _asking or _state in ["won","failed"]:
 		return
 	var motion := Input.get_vector("move_left","move_right","move_forward","move_back")
-	if _avatar:
-		_avatar.velocity = Vector3(motion.x*13,-3,motion.y*13)
-		_avatar.move_and_slide()
 	if _state != "active":
 		return
 	_busy = maxf(0.0,_busy-delta)
@@ -440,7 +398,7 @@ func _damage(origin: Vector3, radius: float, amount: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _asking or loader.is_loading or _state in ["failed","won"]:
 		return
-	if _camera and _camera.current and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+	if _camera and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
 		_set_view(not _tactical)
 	elif _state == "ready" and event.is_action_pressed("ui_accept"):
 		start_level()
@@ -452,7 +410,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_preview_mode = "npu"
 	elif _avatar and event.is_action_pressed("dodge"):
 		_busy = 0.8
-		_damage(_avatar.position,7.0,30.0)
+		_damage(to_local(_avatar.global_position),7.0,30.0)
 	else:
 		return
 	_update_meter()
@@ -486,7 +444,7 @@ func _finish(success: bool, message: String) -> void:
 		if not campaign.is_unlocked("npu"):
 			campaign.pending_reveal_id = "npu"
 		campaign.unlock("npu")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_rig.lock(true)
 	_title.text = message
 	_retry.visible = not success
 	_result.show()

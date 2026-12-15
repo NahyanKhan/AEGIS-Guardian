@@ -157,21 +157,3 @@ func route(pair: int, selected: String) -> void:
 	for lane in lanes.values():
 		if lane.pair == pair:
 			lane.material.set_shader_parameter("emission_strength", 0.52 if lane.type == selected else 0.09)
-
-
-func avatar(pos: Vector3) -> CharacterBody3D:
-	var body := CharacterBody3D.new()
-	body.name = "CoreAvatar"
-	body.collision_layer = 2
-	body.collision_mask = 1
-	body.position = pos
-	var hit := CollisionShape3D.new()
-	hit.shape = CapsuleShape3D.new()
-	hit.position.y = 1
-	body.add_child(hit)
-	block(body,Vector3(0,1,0),Vector3(1.15,1.6,1),gold)
-	block(body,Vector3(0,2,0),Vector3(1.5,0.75,1.3),white)
-	block(body,Vector3(0,2,-0.64),Vector3(1.2,0.55,0.3),dark)
-	label(body,Vector3(0,2.7,-1),"YOU",30).modulate = AMBER
-	add_child(body)
-	return body

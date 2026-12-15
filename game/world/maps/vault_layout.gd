@@ -207,20 +207,3 @@ func alert(i: int) -> void:
 	var tween := create_tween()
 	tween.tween_property(badge,"scale",Vector3.ONE*1.45,0.12)
 	tween.tween_property(badge,"scale",Vector3.ONE,0.42)
-
-
-func avatar(pos: Vector3) -> CharacterBody3D:
-	var body := CharacterBody3D.new()
-	body.name = "ForgeAvatar"
-	body.position = pos
-	body.collision_layer = 2
-	body.collision_mask = 1
-	var hit := CollisionShape3D.new()
-	hit.shape = CapsuleShape3D.new()
-	hit.position.y = 1
-	body.add_child(hit)
-	_box(body,Vector3(0,1,0),Vector3(1.05,1.75,0.9),violet)
-	_box(body,Vector3(0,2,0),Vector3(1.35,0.72,1),_light(Color.WHITE))
-	_box(body,Vector3(0,1,0.48),Vector3(0.75,0.95,0.18),ice)
-	add_child(body)
-	return body

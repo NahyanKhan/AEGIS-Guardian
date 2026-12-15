@@ -1,4 +1,4 @@
-# Reuse the CPU kit's tile placement, materials and preview avatar only.
+# Reuse the CPU kit's tile placement and materials only.
 extends "res://game/world/maps/core_layout.gd"
 
 var ember := paint(Color("ff631c"), 1.4)

@@ -30,8 +30,11 @@ var _cut := [false,false,false,false]
 var _near := -1
 var _rivals: Array[CharacterBody3D] = []
 var _boss: CharacterBody3D
-var _avatar: CharacterBody3D
-var _camera: Camera3D
+@onready var _rig := preload("res://game/world/maps/v3_player_attach.gd").new()
+var _avatar: CharacterBody3D:
+	get: return _rig.body
+var _camera: Camera3D:
+	get: return _rig.camera if _avatar else null
 var _tactical := false
 var _mode := "cpu"
 var _overdrive := false
@@ -62,7 +65,8 @@ func _ready() -> void:
 	if power and power.has_signal("mode_changed"):
 		power.connect("mode_changed",_mode_changed)
 	_build_ui()
-	_preview.call_deferred()
+	_rig.attach($spawn_player)
+	_set_view(false)
 	_find_hud.call_deferred()
 	get_tree().node_added.connect(_added)
 
@@ -94,56 +98,14 @@ func _exit_tree() -> void:
 		_combat_hud.hide_meter(METER)
 
 
-func _preview() -> void:
-	if not is_inside_tree() or get_tree().get_first_node_in_group("player"):
-		return
-	_avatar = layout.avatar($spawn_player.position)
-	_camera = Camera3D.new()
-	_camera.name = "PreviewCamera"
-	add_child(_camera)
-	_set_view(false)
-	_camera.make_current()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
 func _set_view(tactical: bool) -> void:
 	_tactical = tactical
 	for i in 4:
 		var badge := layout.anchors[i].get_node("Badge") as Label3D
 		badge.pixel_size = 0.026 if tactical else (0.014 if i < 2 else 0.021)
 		badge.position.z = 4.0 if tactical else 0.8
-	if tactical:
-		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_camera.size = 65.0
-		_camera.position = Vector3(0,76,47)
-		_camera.look_at(global_position)
-	else:
-		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		_camera.fov = 60.0
-		_camera.global_position = _avatar.global_position + Vector3(0,7,11.5)
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
+	_rig.tactical(tactical)
 	_update_ui()
-
-
-func _process(delta: float) -> void:
-	if not _camera:
-		return
-	var player := get_tree().get_first_node_in_group("player")
-	if player:
-		var external := player.find_children("*","Camera3D",true,false)
-		if not external.is_empty():
-			if _camera.current:
-				external[0].make_current()
-			_camera.queue_free()
-			_camera = null
-			_avatar.queue_free()
-			_avatar = null
-			_update_ui()
-			return
-	if _state != "won" and not _tactical and _camera.current:
-		var target := _avatar.global_position + Vector3(0,7,11.5)
-		_camera.global_position = _camera.global_position.lerp(target, 1.0-exp(-12.0*delta))
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
 
 
 func get_warmup_resources() -> Array:
@@ -158,7 +120,7 @@ func get_level_state() -> String:
 
 
 func _contact(body: Node3D, i: int, entered: bool) -> void:
-	if body != _avatar and not body.is_in_group("player"):
+	if body != _avatar and body.name != "Player" and not body.is_in_group("player"):
 		return
 	if entered:
 		_near = i
@@ -217,8 +179,7 @@ func start_level() -> void:
 	if _state != "ready":
 		_clear_cast()
 		if _avatar:
-			_avatar.position = $spawn_player.position
-			_avatar.velocity = Vector3.ZERO
+			_rig.reset()
 			_near = -1
 			_set_view(_tactical)
 		_overdrive = false
@@ -332,23 +293,25 @@ func _physics_process(delta: float) -> void:
 		_toast_time -= delta
 		if _toast_time <= 0:
 			_notice.hide()
-	if _avatar and not loader.is_loading and _state in ["active","ready"]:
-		var axis := Input.get_vector("move_left","move_right","move_forward","move_back")
-		_avatar.velocity = Vector3(axis.x*13,-3,axis.y*13)
-		_avatar.move_and_slide()
+
+
+# Handle the map interaction before the Player controller's F lock-on fallback.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and _near >= 0:
+		_unhandled_input(event)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if loader.is_loading or _state in ["failed","won"]:
 		return
-	if _camera and _camera.current and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+	if _camera and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
 		_set_view(not _tactical)
 	elif _state == "ready" and event.is_action_pressed("ui_accept"):
 		start_level()
 	elif _near >= 0 and event.is_action_pressed("interact"):
 		cut_cable(_near)
 	elif _avatar and event.is_action_pressed("dodge"):
-		if is_instance_valid(_boss) and _avatar.position.distance_to(_boss.position) <= 7:
+		if is_instance_valid(_boss) and _avatar.global_position.distance_to(_boss.global_position) <= 7:
 			_boss.queue_free()
 	elif _avatar and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O:
 		_overdrive = not _overdrive
@@ -391,10 +354,13 @@ func play_ending_sequence() -> void:
 		anchor.get_node("Badge").hide()
 	if _avatar:
 		_avatar.hide()
-	if _camera and _camera.current:
-		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		var shot := create_tween().set_trans(Tween.TRANS_SINE)
-		shot.tween_property(_camera,"global_transform",$proof_camera.global_transform,0.85)
+	var view := get_viewport().get_camera_3d()
+	if view:
+		var shot := Camera3D.new()
+		add_child(shot)
+		shot.global_transform = view.global_transform
+		shot.make_current()
+		create_tween().set_trans(Tween.TRANS_SINE).tween_property(shot, "global_transform", $proof_camera.global_transform, 0.85)
 	_show_result(true)
 	_result.modulate.a = 0
 	var fade := create_tween()
@@ -403,7 +369,7 @@ func play_ending_sequence() -> void:
 
 
 func _show_result(won: bool) -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_rig.lock(true)
 	_notice.hide()
 	_card.visible = won
 	_failure.visible = not won
@@ -511,7 +477,7 @@ func _update_ui() -> void:
 		else:
 			_combat_hud.hide_meter(METER)
 	_meter.text = "CABLES SEVERED: %d/4" % get_cut_cable_count()
-	var active: String = power.current if not _avatar and power and power.current in MODES else _mode
+	var active: String = power.current if power and power.current in MODES else _mode
 	var badges := PackedStringArray()
 	for i in MODES.size():
 		badges.append(("◆ " if MODES[i] == active else "") + "[%d] %s" % [i+1,MODES[i].to_upper()])

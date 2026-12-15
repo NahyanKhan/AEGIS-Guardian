@@ -17,8 +17,11 @@ var wave := 0
 var _state := "ready"
 var _running := [false, false, false]
 var _live := {}
-var _avatar: CharacterBody3D
-var _camera: Camera3D
+@onready var _rig := preload("res://game/world/maps/v3_player_attach.gd").new()
+var _avatar: CharacterBody3D:
+	get: return _rig.body
+var _camera: Camera3D:
+	get: return _rig.camera if _avatar else null
 var _tactical := false
 var _hud: Node
 var _stats := Label.new()
@@ -37,7 +40,8 @@ func _ready() -> void:
 	_build_ui()
 	get_tree().node_added.connect(_added)
 	_find_hud.call_deferred()
-	_preview.call_deferred()
+	_rig.attach($spawn_player)
+	_set_view(false)
 	var events := get_node_or_null("/root/GameEvents")
 	if events and events.has_signal("player_hp_changed"):
 		events.connect("player_hp_changed", _hp_changed)
@@ -49,8 +53,6 @@ func _hp_changed(hp: float, _maximum: float) -> void:
 
 
 func _added(node: Node) -> void:
-	if node is Camera3D and node != _camera:
-		_check_player.call_deferred()
 	if node.name == "CombatHUD":
 		_find_hud.call_deferred()
 
@@ -117,8 +119,7 @@ func start_level() -> void:
 	if _state == "active":
 		return
 	if _state != "ready" and _avatar:
-		_avatar.position = $spawn_player.position
-		_avatar.velocity = Vector3.ZERO
+		_rig.reset()
 	_result.hide()
 	_state = "active"
 	heat_meter = 55.0
@@ -193,7 +194,7 @@ func _finish(success: bool, message: String) -> void:
 	for unit in _live.values():
 		unit.queue_free()
 	_live.clear()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_rig.lock(true)
 	_title.text = message
 	_detail.text = mission.side_tip if success else "Restart the fans before the heat meter fills."
 	_retry.visible = not success
@@ -214,68 +215,17 @@ func _hub() -> void:
 	loader.go_to("hub")
 
 
-func _preview() -> void:
-	if not is_inside_tree() or _external_camera():
-		return
-	_avatar = layout.avatar($spawn_player.position)
-	_avatar.name = "ThermalAvatar"
-	_camera = Camera3D.new()
-	_camera.name = "PreviewCamera"
-	add_child(_camera)
-	_set_view(false)
-	_camera.make_current()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-func _external_camera() -> Camera3D:
-	var player := get_tree().get_first_node_in_group("player")
-	if not player:
-		player = find_child("Player", true, false)
-	if player:
-		var cameras := player.find_children("*", "Camera3D", true, false)
-		if not cameras.is_empty():
-			return cameras[0]
-	return null
-
-
 func _set_view(tactical: bool) -> void:
 	_tactical = tactical
 	for surface in layout.south:
 		surface.visible = tactical
-	if tactical:
-		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_camera.size = 58
-		_camera.position = Vector3(0, 75, 29)
-		_camera.look_at(global_position)
-	else:
-		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		_camera.fov = 60
-		_camera.global_position = _avatar.global_position + Vector3(0, 7, 11.5)
-		_camera.look_at(_avatar.global_position + Vector3(0, 1.4, -5))
+	_rig.tactical(tactical)
 
 
 func _process(delta: float) -> void:
 	for i in fans.size():
 		if _running[i]:
 			fans[i].get_node("Rotor").rotate_y(delta * 4.0)
-	if _camera and not _tactical and _camera.current:
-		var target := _avatar.global_position + Vector3(0, 7, 11.5)
-		_camera.global_position = _camera.global_position.lerp(target, 1.0 - exp(-12.0 * delta))
-		_camera.look_at(_avatar.global_position + Vector3(0, 1.4, -5))
-
-
-func _check_player() -> void:
-	if not _camera or not is_inside_tree():
-		return
-	var external := _external_camera()
-	if external:
-		external.make_current()
-		_camera.queue_free()
-		_avatar.queue_free()
-		_camera = null
-		_avatar = null
-		for surface in layout.south:
-			surface.show()
 
 
 func _nearby() -> int:
@@ -290,16 +240,18 @@ func _nearby() -> int:
 func _physics_process(delta: float) -> void:
 	if loader.is_loading or _state in ["won", "failed"]:
 		return
-	if _avatar:
-		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		_avatar.velocity = Vector3(move.x * 13, -3, move.y * 13)
-		_avatar.move_and_slide()
 	if _state == "active":
 		heat_meter = clampf(heat_meter + RATES[get_restarted_fan_count()] * delta, 0, 100)
 		if heat_meter >= 100:
 			trigger_fail()
 		else:
 			_update_ui()
+
+
+# Handle the map interaction before the Player controller's F lock-on fallback.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and _nearby() >= 0:
+		_unhandled_input(event)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -315,7 +267,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var nearest: Node3D
 		var range_left := 6.0
 		for unit in _live.values():
-			var distance := _avatar.position.distance_to(unit.position)
+			var distance := _avatar.global_position.distance_to(unit.global_position)
 			if distance < range_left and not unit.is_queued_for_deletion():
 				range_left = distance
 				nearest = unit

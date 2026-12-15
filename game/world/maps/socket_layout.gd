@@ -233,20 +233,3 @@ func set_cut(i: int, cut: bool) -> void:
 		flashes[i] = flash
 		flash.tween_property(beacon,"scale",Vector3(2.8,1.4,2.8),0.09)
 		flash.tween_property(beacon,"scale",Vector3.ONE,0.29)
-
-
-func avatar(pos: Vector3) -> CharacterBody3D:
-	var body := CharacterBody3D.new()
-	body.name = "SocketAvatar"
-	body.position = pos
-	body.collision_layer = 2
-	body.collision_mask = 1
-	var hit := CollisionShape3D.new()
-	hit.shape = CapsuleShape3D.new()
-	hit.position.y = 1
-	body.add_child(hit)
-	_box(body,Vector3(0,1,0),Vector3(1.05,1.75,0.9),gold)
-	_box(body,Vector3(0,2,0),Vector3(1.35,0.72,1),_light(Color.WHITE))
-	_box(body,Vector3(0,1,0.48),Vector3(0.75,0.95,0.18),ice)
-	add_child(body)
-	return body

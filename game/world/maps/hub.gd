@@ -13,7 +13,9 @@ const HELP := "WASD  /  ARROWS     Move          F     Enter"
 @onready var progress := get_node("/root/Progress")
 @onready var loader := get_node("/root/LevelLoader")
 var stations := {}
-var avatar: CharacterBody3D
+@onready var _rig := preload("res://game/world/maps/v3_player_attach.gd").new()
+var avatar: CharacterBody3D:
+	get: return _rig.body
 var status := Label.new()
 var pill := Label.new()
 var prompt := Label.new()
@@ -44,7 +46,7 @@ func _ready() -> void:
 	_view(ANGLE)
 	get_viewport().size_changed.connect(_resize)
 	camera.make_current()
-	_find_player.call_deferred()
+	_rig.attach($BoardRoot/spawn_player, camera)
 	if not progress.pending_reveal_id.is_empty():
 		_sync(progress.pending_reveal_id)
 		if loader.is_loading:
@@ -85,32 +87,6 @@ func _view(degrees: float) -> void:
 	camera.size = maxf(51.0 * sin(rad), 55.0 * size.y / size.x)
 
 
-func _find_player() -> void:
-	if not is_inside_tree() or find_child("Player", true, false) or get_tree().get_first_node_in_group("player"):
-		return
-	avatar = CharacterBody3D.new()
-	avatar.name = "HubAvatar"
-	avatar.collision_layer = 2
-	avatar.collision_mask = 1
-	avatar.position = $BoardRoot/spawn_player.position
-	add_child(avatar)
-	var hit := CollisionShape3D.new()
-	hit.shape = CapsuleShape3D.new()
-	hit.position.y = 1
-	avatar.add_child(hit)
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color.WHITE
-	white.emission_enabled = true
-	white.emission = Color("8abaff")
-	board.box(avatar, Vector3(0,0.83,0), Vector3(0.85,1.1,0.85), board.gold, 8)
-	board.box(avatar, Vector3(0,1.65,0), Vector3(1.25,0.84,1.05), white)
-	board.box(avatar, Vector3(0,1.73,-0.48), Vector3(1.07,0.52,0.3), board.ink)
-	board.box(avatar, Vector3(0,1.75,-0.65), Vector3(0.67,0.14,0.06), board.cyan)
-	for s in [-1,1]:
-		board.box(avatar, Vector3(s*0.58,1,0), Vector3(0.28,0.6,0.57), white)
-		board.box(avatar, Vector3(s*0.27,0.2,0), Vector3(0.38,0.4,0.6), board.ink)
-
-
 func _physics_process(delta: float) -> void:
 	if ending or loader.is_loading:
 		return
@@ -118,14 +94,6 @@ func _physics_process(delta: float) -> void:
 		_toast_time -= delta
 		if _toast_time <= 0:
 			_prompt()
-	if avatar:
-		var axis := Input.get_vector("move_left","move_right","move_forward","move_back")
-		axis += Input.get_vector("ui_left","ui_right","ui_up","ui_down")
-		axis = axis.limit_length()
-		avatar.velocity = Vector3(axis.x*9, -3, axis.y*9)
-		if axis.length_squared() > 0.01:
-			avatar.rotation.y = atan2(-axis.x,-axis.y)
-		avatar.move_and_slide()
 
 
 func _contact(body: Node3D, id: String, entered: bool) -> void:
@@ -232,6 +200,7 @@ func play_board_flip_ending() -> void:
 	if ending:
 		return
 	ending = true
+	_rig.lock(true)
 	board_flip_started.emit()
 	if _reveal:
 		_reveal.kill()

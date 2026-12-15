@@ -162,22 +162,6 @@ func burst(i: int, radius: float) -> void:
 	tween.tween_callback(ring.queue_free)
 
 
-func avatar(pos: Vector3) -> CharacterBody3D:
-	var body := CharacterBody3D.new()
-	body.name = "ForgeAvatar"
-	body.position = pos
-	body.collision_layer = 2
-	body.collision_mask = 1
-	var hit := CollisionShape3D.new()
-	hit.shape = CapsuleShape3D.new()
-	hit.position.y = 1
-	body.add_child(hit)
-	_box(body,Vector3(0,1,0),Vector3(1.05,1.75,0.9),amber)
-	_box(body,Vector3(0,2,0),Vector3(1.35,0.72,1),_light(Color.WHITE))
-	_box(body,Vector3(0,1,0.48),Vector3(0.75,0.95,0.18),cyan)
-	add_child(body)
-	return body
-
 
 func _navigation() -> void:
 	# Grid cells leave clearance around the four solid pillar bases.

@@ -15,6 +15,7 @@ var _layer := CanvasLayer.new()
 var _screen: Control
 var _mission_id := 0
 var _player: Node3D
+var _resume_mouse_mode := Input.MOUSE_MODE_VISIBLE
 
 
 func _ready() -> void:
@@ -123,6 +124,7 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	if not _screen:
+		_resume_mouse_mode = Input.mouse_mode
 		get_tree().paused = true
 		var pause := _show(PAUSE)
 		pause.connect("resume", _resume)
@@ -134,7 +136,7 @@ func _input(event: InputEvent) -> void:
 func _resume() -> void:
 	_clear_screen()
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if _player else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = _resume_mouse_mode
 
 
 func _retry() -> void:

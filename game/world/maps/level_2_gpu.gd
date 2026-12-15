@@ -23,8 +23,11 @@ var _rendered := [false,false,false,false]
 var _held := [false,false,false,false]
 var _reveals: Array[Tween] = [null,null,null,null]
 var _pulse_time := 0.0
-var _avatar: CharacterBody3D
-var _camera: Camera3D
+@onready var _rig := preload("res://game/world/maps/v3_player_attach.gd").new()
+var _avatar: CharacterBody3D:
+	get: return _rig.body
+var _camera: Camera3D:
+	get: return _rig.camera if _avatar else null
 var _tactical := false
 var _combat_hud: Node
 var _heading := Label.new()
@@ -49,7 +52,8 @@ func _ready() -> void:
 	_build_ui()
 	for i in 4:
 		revert_district_to_wireframe(i)
-	_preview.call_deferred()
+	_rig.attach($spawn_player)
+	_set_view(false)
 	_find_hud.call_deferred()
 	get_tree().node_added.connect(_added)
 
@@ -80,56 +84,12 @@ func _exit_tree() -> void:
 		_combat_hud.hide_meter(METER)
 
 
-func _preview() -> void:
-	if not is_inside_tree() or get_tree().get_first_node_in_group("player"):
-		return
-	_avatar = layout.avatar($spawn_player.position)
-	_camera = Camera3D.new()
-	_camera.name = "PreviewCamera"
-	add_child(_camera)
-	_set_view(false)
-	_camera.make_current()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
 func _set_view(tactical: bool) -> void:
 	_tactical = tactical
-	if tactical:
-		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_camera.size = 65.0
-		_camera.position = Vector3(0,76,47)
-		_camera.look_at(global_position)
-	else:
-		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		_camera.fov = 60.0
-		_camera.global_position = _avatar.global_position + Vector3(0,7,11.5)
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
+	_rig.tactical(tactical)
 	for surface in layout.south_wall:
 		surface.visible = tactical
 	_update_ui()
-
-
-func _process(delta: float) -> void:
-	if not _camera:
-		return
-	var player := get_tree().get_first_node_in_group("player")
-	if player:
-		var external := player.find_children("*","Camera3D",true,false)
-		if not external.is_empty():
-			if _camera.current:
-				external[0].make_current()
-			_camera.queue_free()
-			_camera = null
-			_avatar.queue_free()
-			_avatar = null
-			for surface in layout.south_wall:
-				surface.show()
-			_update_ui()
-			return
-	if not _tactical and _camera.current:
-		var target := _avatar.global_position + Vector3(0,7,11.5)
-		_camera.global_position = _camera.global_position.lerp(target, 1.0-exp(-12.0*delta))
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
 
 
 func get_warmup_resources() -> Array:
@@ -183,7 +143,7 @@ func revert_district_to_wireframe(district_index: int) -> void:
 
 
 func _contact(body: Node3D, i: int, entered: bool) -> void:
-	if body == _avatar or body.is_in_group("player"):
+	if body == _avatar or body.name == "Player" or body.is_in_group("player"):
 		set_pillar_held(i,entered)
 
 
@@ -214,8 +174,7 @@ func start_level() -> void:
 			revert_district_to_wireframe(i)
 			set_pillar_held(i,false)
 		if _avatar:
-			_avatar.position = $spawn_player.position
-			_avatar.velocity = Vector3.ZERO
+			_rig.reset()
 	_result.hide()
 	_state = "active"
 	frame_meter = 75.0
@@ -280,10 +239,6 @@ func _exited(key: int) -> void:
 func _physics_process(delta: float) -> void:
 	if loader.is_loading or _state in ["won","failed"]:
 		return
-	if _avatar:
-		var motion := Input.get_vector("move_left","move_right","move_forward","move_back")
-		_avatar.velocity = Vector3(motion.x*13,-3,motion.y*13)
-		_avatar.move_and_slide()
 	if _state != "active":
 		return
 	var count := get_held_pillar_count()
@@ -328,12 +283,12 @@ func _damage(origin: Vector3, radius: float, amount: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if loader.is_loading or _state in ["failed","won"]:
 		return
-	if _camera and _camera.current and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+	if _camera and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
 		_set_view(not _tactical)
 	elif _state == "ready" and event.is_action_pressed("ui_accept"):
 		start_level()
 	elif _avatar and event.is_action_pressed("dodge"):
-		_damage(_avatar.position,7.0,30.0)
+		_damage(to_local(_avatar.global_position),7.0,30.0)
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -366,7 +321,7 @@ func _finish(success: bool, message: String) -> void:
 		if not campaign.is_unlocked("gpu"):
 			campaign.pending_reveal_id = "gpu"
 		campaign.unlock("gpu")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_rig.lock(true)
 	_title.text = message
 	_retry.visible = not success
 	_result.show()

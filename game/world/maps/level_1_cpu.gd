@@ -16,8 +16,11 @@ var _state := "ready"
 var _routes := ["P","P","P","P"]
 var _live := {}
 var _near := -1
-var _avatar: CharacterBody3D
-var _camera: Camera3D
+@onready var _rig := preload("res://game/world/maps/v3_player_attach.gd").new()
+var _avatar: CharacterBody3D:
+	get: return _rig.body
+var _camera: Camera3D:
+	get: return _rig.camera if _avatar else null
 var _tactical := false
 var _south_wall: Array[MeshInstance3D] = []
 var _heading := Label.new()
@@ -40,19 +43,8 @@ func _ready() -> void:
 	if events and events.has_signal("player_hp_changed"):
 		events.connect("player_hp_changed", _hp_changed)
 	_build_ui()
-	_preview.call_deferred()
-
-
-func _preview() -> void:
-	if not is_inside_tree() or get_tree().get_first_node_in_group("player"):
-		return
-	_avatar = layout.avatar($spawn_player.position)
-	_camera = Camera3D.new()
-	_camera.name = "PreviewCamera"
-	add_child(_camera)
+	_rig.attach($spawn_player)
 	_set_view(false)
-	_camera.make_current()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _detail_landmarks() -> void:
@@ -80,42 +72,10 @@ func _detail_landmarks() -> void:
 
 func _set_view(tactical: bool) -> void:
 	_tactical = tactical
-	if tactical:
-		_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-		_camera.size = 65.0
-		_camera.position = Vector3(0,76,47)
-		_camera.look_at(global_position)
-	else:
-		_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		_camera.fov = 60.0
-		_camera.global_position = _avatar.global_position + Vector3(0,7,11.5)
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
+	_rig.tactical(tactical)
 	for surface in _south_wall:
 		surface.visible = tactical
 	_update_ui()
-
-
-func _process(delta: float) -> void:
-	if not _camera:
-		return
-	var player := get_tree().get_first_node_in_group("player")
-	if player:
-		var external := player.find_children("*","Camera3D",true,false)
-		if not external.is_empty():
-			if _camera.current:
-				external[0].make_current()
-			_camera.queue_free()
-			_camera = null
-			_avatar.queue_free()
-			_avatar = null
-			for surface in _south_wall:
-				surface.show()
-			_update_ui()
-			return
-	if not _tactical and _camera.current:
-		var target := _avatar.global_position + Vector3(0,7,11.5)
-		_camera.global_position = _camera.global_position.lerp(target, 1.0-exp(-12.0*delta))
-		_camera.look_at(_avatar.global_position + Vector3(0,1.4,-5))
 
 
 func get_warmup_resources() -> Array:
@@ -165,7 +125,7 @@ func toggle_lane_switch(index: int) -> void:
 
 
 func _contact(body: Node3D, index: int, entered: bool) -> void:
-	if body != _avatar and not body.is_in_group("player"):
+	if body != _avatar and body.name != "Player" and not body.is_in_group("player"):
 		return
 	if entered:
 		_near = index
@@ -188,8 +148,7 @@ func start_level() -> void:
 	wave = 0
 	overload = 0
 	if retrying and _avatar:
-		_avatar.position = $spawn_player.position
-		_avatar.velocity = Vector3.ZERO
+		_rig.reset()
 		_near = -1
 	if retrying:
 		for i in 4:
@@ -302,10 +261,6 @@ func _route_stub(unit: CharacterBody3D, delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if loader.is_loading or _state in ["won","failed"]:
 		return
-	if _avatar:
-		var motion := Input.get_vector("move_left","move_right","move_forward","move_back")
-		_avatar.velocity = Vector3(motion.x*13,-3,motion.y*13)
-		_avatar.move_and_slide()
 	if _state == "active":
 		for unit in _live.values():
 			if _state != "active":
@@ -314,10 +269,16 @@ func _physics_process(delta: float) -> void:
 				_route_stub(unit,delta)
 
 
+# Handle the map interaction before the Player controller's F lock-on fallback.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and _near >= 0:
+		_unhandled_input(event)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if loader.is_loading or _state in ["failed","won"]:
 		return
-	if _camera and _camera.current and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
+	if _camera and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_V:
 		_set_view(not _tactical)
 	elif _state == "ready" and event.is_action_pressed("ui_accept"):
 		start_level()
@@ -327,7 +288,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var nearest: Node3D
 		var radius := 6.0
 		for unit in _live.values():
-			var distance := _avatar.position.distance_to(unit.position)
+			var distance := _avatar.global_position.distance_to(unit.global_position)
 			if distance < radius and not unit.is_queued_for_deletion():
 				nearest = unit
 				radius = distance
@@ -365,7 +326,7 @@ func _finish(success: bool, message: String) -> void:
 		if not campaign.is_unlocked("cpu"):
 			campaign.pending_reveal_id = "cpu"
 		campaign.unlock("cpu")
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_rig.lock(true)
 	_title.text = message
 	_retry.visible = not success
 	_result.show()
