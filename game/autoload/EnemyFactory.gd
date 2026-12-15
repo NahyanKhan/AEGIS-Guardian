@@ -1,5 +1,6 @@
 extends Node
 
+const Warmup := preload("res://game/combat/CombatWarmupRegistry.gd")
 const MAX_ACTIVE_ENEMIES := 8
 const Enemy := preload("res://game/enemies/EnemyBase.gd")
 const Boss := preload("res://game/enemies/BossBase.gd")
@@ -285,3 +286,12 @@ func spawn(type: String, pos: Vector3, params: Dictionary = {}) -> CharacterBody
 	body.set_meta("adaptivity", body.adaptivity)
 	body.set_meta("params", params.duplicate(true))
 	return body
+
+
+func get_warmup_entries(map_id: String = "all") -> Dictionary:
+	return Warmup.get_warmup_entries(map_id)
+
+
+## Await from the loading screen while host is in the scene tree.
+func run_map_warmup(host: Node3D, map_id: String = "all") -> Dictionary:
+	return await Warmup.run_warmup(host, map_id)

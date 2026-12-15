@@ -881,6 +881,21 @@ class Lineup extends CanvasLayer:
 		get_tree().paused = false
 
 
+var _warmup_status := "[Del] Warm combat"
+var _warming := false
+
+
+func _warm_combat() -> void:
+	if _warming:
+		return
+	_warming = true
+	var report := await factory.run_map_warmup(self, "all")
+	_warming = false
+	_warmup_status = "[Del] Warm %.1f ms  /  %d units  %d materials  %d FX" % [
+		report.duration_ms, report.enemies_warmed, report.materials_warmed, report.vfx_warmed]
+	$CombatHUD.show_toast(_warmup_status)
+
+
 var _lineup: Lineup
 
 
@@ -896,6 +911,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_DELETE:
+				get_viewport().set_input_as_handled()
+				_warm_combat()
+				return
 			KEY_F12:
 				_cycle_lineup()
 				get_viewport().set_input_as_handled()
@@ -1065,6 +1084,8 @@ func _process(delta: float) -> void:
 	var top := "—"
 	if not probs.is_empty() and probs.max() > 0.0:
 		top = link.ACTIONS[probs.find(probs.max())]
+	panel.text += "\n%s   %.1f MiB   %d prims" % [_warmup_status,
+		OS.get_static_memory_usage() / 1048576.0, get_viewport().get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)]
 	panel.text += "\nAI Link: %s  |  U %s" % [mode, "Resume UDP" if link.forced_fallback else "Force local"]
 	panel.text += "\nLast %s  Top %s  TX/RX %d/%d" % [
 		link.recent_actions(6), top, link.packets_sent, link.packets_received]
