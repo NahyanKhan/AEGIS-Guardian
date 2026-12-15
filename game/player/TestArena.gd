@@ -70,6 +70,7 @@ func _ready() -> void:
 		player.stats.reset_for_mission()
 	$UpgradeOverlay.reload_requested.connect(_reload_arena, CONNECT_DEFERRED)
 	$CombatHUD.bind_player(player)
+	$CombatHUD.typed_prompt_submitted.connect(_hud_answer)
 	_power_hint.offset_left = -680.0
 	get_viewport().size_changed.connect(_resize_debug)
 	_resize_debug()
@@ -611,7 +612,65 @@ func _showdown_test(key: Key) -> void:
 				$Wave.add_child(unit)
 
 
+const HUD_QUESTION := "Do you consent to play?"
+const SAMPLE_METERS := {"HEAT": [98,100], "MEMORY": [77,100], "FRAME RATE (FPS)": [54,60]}
+var _showcase := false
+var _preview_step := 0
+var _preview_left := 0.0
+var _sample_rows: Array[String] = []
+
+
+func _toggle_showcase() -> void:
+	_showcase = not _showcase
+	if not _showcase:
+		for key in _sample_rows:
+			$CombatHUD.hide_meter(key)
+		_sample_rows.clear()
+		$CombatHUD.clear_power_mode_mock()
+		$CombatHUD.toast("LIVE TELEMETRY RESTORED", 1.0)
+		return
+	for key: String in SAMPLE_METERS:
+		if not $CombatHUD._meters.has(key):
+			var sample: Array = SAMPLE_METERS[key]
+			$CombatHUD.show_meter(key, sample[0], sample[1])
+			_sample_rows.append(key)
+	$CombatHUD.toast("HUD PREVIEW   /   LOCAL ENGINES ONLINE")
+	_preview_step = 0
+	_preview_modes()
+
+
+func _preview_modes() -> void:
+	var all_modes: Array[String] = ["cpu", "gpu", "npu"]
+	var first: Array[String] = ["cpu"]
+	_preview_left = 2.5
+	match _preview_step:
+		0: $CombatHUD.set_power_mode_mock(first, "cpu")
+		1: $CombatHUD.set_power_mode_mock(all_modes, "gpu")
+		2: $CombatHUD.set_power_mode_mock(all_modes, "npu", true)
+		3:
+			_preview_left = 8.0
+			$CombatHUD.set_power_mode_mock(all_modes, "none", false, _preview_left)
+	_preview_step = (_preview_step + 1) % 4
+
+
+func _hud_answer(question: String, answer: String) -> void:
+	if question == HUD_QUESTION:
+		$CombatHUD.toast("ANSWER RECEIVED   /   " + answer)
+
+
 func _input(event: InputEvent) -> void:
+	if $CombatHUD/Prompt.visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_F9, KEY_QUOTELEFT:
+				_toggle_showcase()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_F10, KEY_INSERT:
+				$CombatHUD.typed_prompt(HUD_QUESTION)
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventKey and event.keycode == KEY_BACKSPACE and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
 		_reload_arena.call_deferred()
@@ -680,6 +739,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _showcase:
+		_preview_left -= delta
+		if _preview_left <= 0.0:
+			_preview_modes()
 	_prime_left = maxf(0.0, _prime_left - delta)
 	if player.combat.hp <= 0.0:
 		_prime_left = 0.0
@@ -688,7 +751,7 @@ func _process(delta: float) -> void:
 	elif _prime_left > 0.0:
 		_power_hint.text = "[V] Activate Overdrive   %.1f s" % _prime_left
 	else:
-		_power_hint.text = "[F3] Prime  [V] Drive  [F4] Lanes  [F7] Squad  [F8] Boss  [Tab] Info"
+		_power_hint.text = "[F3] Prime  [V] Drive  [F9] HUD  [F10] Prompt  [Tab] Info"
 	if is_instance_valid(_cpu_lanes):
 		_power_hint.text = "[Y] Route   " + _power_hint.text
 	if player.combat.stun > 0 and player.combat.interrupt_immunity > player.combat.INTERRUPT_GRACE:
@@ -740,6 +803,7 @@ func _process(delta: float) -> void:
 	panel.text += "\nF4 Lanes | F7/I Squad | F8 or [,] Boss | Y Route"
 	panel.text += "\nGPU   [ Rig   |   ] Squad   |   . Frame Dropper"
 	panel.text += "\nNPU   ; Vault   |   ' Squad   |   / The Mirror"
+	panel.text += "\nF9 / Backquote   HUD preview   |   F10 / Insert   Prompt"
 	panel.text += "\nFINAL   - Rig   |   = Duo   |   \\ Cloud Core"
 	if is_instance_valid(boss) and boss.enemy_type == "boss_mirror":
 		panel.text += "\nF2 unlock   G energy   C Neural Sense"

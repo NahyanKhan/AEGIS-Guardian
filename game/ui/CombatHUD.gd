@@ -6,7 +6,8 @@ signal typed_prompt_submitted(question: String, answer: String)
 var _question := ""
 var _previous_mouse := Input.MOUSE_MODE_VISIBLE
 var _meters := {}
-var _meter_serial := 0
+var _prompt_player: Controller
+var _was_locked := false
 
 const Controller := preload("res://game/player/PlayerController.gd")
 const Boss := preload("res://game/enemies/BossBase.gd")
@@ -81,8 +82,110 @@ var _sense_pill: Label
 var _tracked := 0
 
 
+const Powers := preload("res://game/autoload/PowerMode.gd")
+const Config := preload("res://game/powers/PowerModeConfig.gd")
+const GLYPHS := ["■", "◆", "▲"]
+const STATUS := ["LOCKED", "STANDBY", "ACTIVE"]
+@onready var _power: Control = $Layout/PowerModes
+var _slots: Array[Panel] = []
+var _drive: Panel
+var _drive_label: Label
+var _drive_bar: ProgressBar
+var _mock := false
+var _unlocked: Array[String] = []
+var _mode := "none"
+var _ready_mock := false
+var _remaining_mock := 0.0
+var _combo: Label
+
+
+func _build_power() -> void:
+	for i in Config.COMPONENTS.size():
+		var slot := Panel.new()
+		slot.name = Config.COMPONENTS[i].to_upper()
+		_power.add_child(slot)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.position.x = i * 119
+		slot.size = Vector2(112, 62)
+		var skin := _style(INK, 7)
+		slot.add_theme_stylebox_override("panel", skin)
+		_label(slot, "[%s] %d %s" % [GLYPHS[i], i+1, slot.name], Rect2(3,5,106,24), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER).name = "Mode"
+		_label(slot, "", Rect2(9,32,94,22), 12, TEXT, HORIZONTAL_ALIGNMENT_CENTER).name = "State"
+		_slots.append(slot)
+	_drive = _panel("Overdrive", Vector2(0,1), Rect2(32,-147,350,46), GOLD)
+	_drive_label = _label(_drive, "", Rect2(6,4,338,26), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_drive_bar = _bar(_drive, Rect2(16,33,318,5), GOLD)
+	_drive_bar.max_value = Config.OVERDRIVE_SECONDS
+	_drive.hide()
+
+
+func set_power_mode_mock(unlocked: Array[String], active_mode: String, overdrive_ready: bool = false, overdrive_remaining: float = 0.0) -> void:
+	_mock = true
+	_unlocked.assign(unlocked)
+	_mode = active_mode
+	_ready_mock = overdrive_ready
+	_remaining_mock = clampf(overdrive_remaining, 0.0, Config.OVERDRIVE_SECONDS)
+	if is_node_ready():
+		_update_power(0.0)
+
+
+func clear_power_mode_mock() -> void:
+	_mock = false
+	if is_node_ready():
+		_update_power(0.0)
+
+
+func _slot_state(i: int, state: int) -> void:
+	var slot := _slots[i]
+	var badge: Label = slot.get_node("State")
+	if badge.text == STATUS[state]:
+		return
+	var tint: Color = Config.COLORS[Config.COMPONENTS[i]]
+	var skin := slot.get_theme_stylebox("panel") as StyleBoxFlat
+	skin.border_color = Color("456073") if state == 0 else tint
+	skin.set_border_width_all(2 if state == 2 else 1)
+	skin.bg_color = INK.lerp(tint, 0.27) if state == 2 else INK
+	slot.get_node("Mode").modulate = MUTED if state == 0 else TEXT
+	badge.text = STATUS[state]
+	badge.add_theme_color_override("font_color", Color("071624") if state == 2 else MUTED if state == 0 else TEXT)
+	badge.add_theme_stylebox_override("normal", _style(tint.lightened(0.38) if state == 2 else Color("13293d"), 4))
+
+
+func _update_power(delta: float) -> void:
+	var source := player.powers if vitals.visible else get_node_or_null("/root/PowerMode") as Powers
+	_power.visible = _mock or is_instance_valid(source)
+	if not _power.visible:
+		_drive.hide()
+		return
+	# Read the same countdown as gameplay so rebinds, pauses and late joins stay in sync.
+	var unlocked := _unlocked
+	var mode := _mode
+	var ready_now := _ready_mock
+	var left := 0.0
+	if _mock:
+		_remaining_mock = maxf(0.0, _remaining_mock - delta)
+		left = _remaining_mock
+	else:
+		unlocked = source.available()
+		mode = source.current
+		left = source._remaining if source.overdrive_active else 0.0
+		var stats := source.stats
+		ready_now = is_instance_valid(stats) and source.can_trigger_overdrive(stats.hp, stats.max_hp, stats.energy, stats.max_energy)
+	for i in _slots.size():
+		var id := Config.COMPONENTS[i]
+		_slot_state(i, 2 if left > 0.0 else 0 if id not in unlocked else 2 if mode == id else 1)
+	_drive.visible = ready_now or left > 0.0
+	if _drive.visible:
+		_drive_label.text = "[⚡] OVERDRIVE: %.1fs" % (ceilf(left*10)/10) if left > 0 else "[⚡] NPU OVERDRIVE READY"
+		_drive_label.modulate = TEXT if left > 0 else GOLD.lerp(TEXT, 0.5 + 0.5*sin(Time.get_ticks_msec()*0.006))
+		_drive_bar.value = left if left > 0 else Config.OVERDRIVE_SECONDS
+
+
 func _build_sense() -> void:
-	_sense_pill = _label(network, "NEURAL SENSE ACTIVE", Rect2(145,9,171,26), 13, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	_sense_pill = _label(layout, "[▲] NEURAL SENSE ACTIVE", Rect2(0,0,370,32), 14, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_sense_pill.name = "NeuralPill"
+	_sense_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_sense_pill.position = Vector2(layout.size.x - 402,119)
 	_sense_pill.add_theme_stylebox_override("normal", _style(Color("10334a"), 12))
 	_sense_pill.hide()
 	_targets.resize(BADGE_CAP)
@@ -116,7 +219,7 @@ func _sense_intent(enemy: Enemy) -> String:
 
 
 func _update_sense(camera: Camera3D) -> void:
-	var active := vitals.visible and player.combat.hp > 0 and player.powers.is_neural_sense_active()
+	var active := vitals.visible and player.combat.hp > 0 and is_instance_valid(player.powers) and player.powers.is_neural_sense_active()
 	$DodgeTint.visible = vitals.visible and player.combat.perfect_dodge_active()
 	if not active and not _sense_pill.visible:
 		return
@@ -246,7 +349,20 @@ func _bar(parent: Control, rect: Rect2, tint: Color, clear := false) -> Progress
 func _ready() -> void:
 	var card := _style(INK, 12)
 	card.set_content_margin_all(28)
+	card.set_border_width_all(2)
 	card.border_width_top = 4
+	var heading: Label = $Prompt/Center/Card/Form/Question
+	var bold := FontVariation.new()
+	bold.base_font = heading.get_theme_font("font")
+	bold.variation_embolden = 0.65
+	heading.add_theme_font_override("font", bold)
+	for key in ["normal", "focus"]:
+		var field := _style(Color("102637"), 6)
+		field.set_content_margin_all(10)
+		field.border_color = CYAN if key == "focus" else Color("466779")
+		field.set_border_width_all(2)
+		_answer.add_theme_stylebox_override(key, field)
+	_answer.add_theme_color_override("font_placeholder_color", MUTED)
 	card.border_color = CYAN
 	$Prompt/Center/Card.add_theme_stylebox_override("panel", card)
 	var submit: Button = $Prompt/Center/Card/Form/Submit
@@ -291,23 +407,33 @@ func _ready() -> void:
 	ready_text = _label(vitals, "", Rect2(20,127,310,32), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	ready_text.add_theme_stylebox_override("normal", _style(Color("12384d")))
 	var wallet := _panel("Wallet", Vector2.ZERO, Rect2(32,209,350,32), GOLD)
-	shards = _label(wallet, "", Rect2(20,0,310,32), 15, GOLD)
+	shards = _label(wallet, "", Rect2(14,0,232,32), 14, GOLD)
+	_combo = _label(wallet, "", Rect2(246,0,94,32), 13, TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	encounter = _panel("Boss", Vector2(0.5,0), Rect2(-302,28,604,76), Color("566789"))
 	title = _label(encounter, "", Rect2(20,9,426,30), 19, TEXT)
 	phase = _label(encounter, "", Rect2(474,11,110,26), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	phase.add_theme_stylebox_override("normal", _style(Color("213348")))
 	boss_hp = _bar(encounter, Rect2(20,48,564,11), TEXT)
-	companion = _panel("Legacy", Vector2(0,1), Rect2(32,-99,310,68), GOLD)
+	companion = _panel("Legacy", Vector2(0,1), Rect2(32,-225,310,68), GOLD)
 	_label(companion, "LEGACY", Rect2(20,8,90,28), 17, GOLD)
 	ally_state = _label(companion, "", Rect2(110,8,180,28), 14, TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
 	ally_hp = _bar(companion, Rect2(20,43,270,8), CYAN)
-	network = _panel("Adaptation", Vector2(1,0), Rect2(-362,28,330,81), CYAN)
+	network = _panel("Adaptation", Vector2(1,0), Rect2(-402,28,370,81), CYAN)
 	connection = _label(network, "", Rect2(18,9,120,26), 15, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	connection.add_theme_stylebox_override("normal", _style(Color("153448"), 12))
-	prediction = _label(network, "", Rect2(20,41,300,26), 15, TEXT)
+	_label(network, "ADAPTATION  /  LINK", Rect2(152,9,198,26), 14, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+	prediction = _label(network, "", Rect2(20,41,330,26), 15, TEXT)
+	_build_power()
 	_build_sense()
-	_callout = _panel("Callout", Vector2(0.5,1), Rect2(-219,-135,438,50), CYAN)
-	banner = _label(_callout, "", Rect2(0,0,438,50), 18, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_callout = _panel("Callout", Vector2(0.5,0), Rect2(-302,116,604,62), CYAN)
+	var pill := _style(Color("061625f5"), 22)
+	pill.border_color = CYAN
+	pill.set_border_width_all(2)
+	_callout.add_theme_stylebox_override("panel", pill)
+	banner = _label(_callout, "", Rect2(16,3,572,56), 17, TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	banner.max_lines_visible = 2
+	banner.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_callout.hide()
 	_process(0.0)
 
@@ -325,32 +451,52 @@ func _resize() -> void:
 		label.scale = layout.scale
 
 
+func _meter_style(name_upper: String) -> Array:
+	if "HEAT" in name_upper or "TEMP" in name_upper:
+		return ["▲", Color("ff9169")]
+	if "MEMORY" in name_upper or "RAM" == name_upper or " RAM" in name_upper:
+		return ["■", CYAN]
+	if "FRAME" in name_upper or "FPS" in name_upper:
+		return ["◆", Color("b39aff")]
+	if "BATTERY" in name_upper or "POWER" in name_upper:
+		return ["⚡", GOLD]
+	return ["●", MINT]
+
+
 func show_meter(meter_name: String, value: float, max_value: float) -> void:
 	var row := _meters.get(meter_name) as Panel
 	if not row:
+		var upper := meter_name.to_upper()
+		var info := _meter_style(upper)
+		var tint: Color = info[1]
 		row = Panel.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.custom_minimum_size = Vector2(330, 66)
+		row.custom_minimum_size = Vector2(370, 66)
 		var skin := _style(INK, 7)
 		skin.border_width_left = 4
-		skin.border_color = CYAN
+		skin.border_color = tint
 		row.add_theme_stylebox_override("panel", skin)
 		$Layout/Meters.add_child(row)
 		_meters[meter_name] = row
-		_meter_serial += 1
-		var badge := _label(row, "%02d" % _meter_serial, Rect2(15,10,34,25), 14, CYAN, HORIZONTAL_ALIGNMENT_CENTER)
-		badge.add_theme_stylebox_override("normal", _style(Color("12384d"), 5))
-		var caption := _label(row, meter_name, Rect2(59,10,144,25), 16, TEXT)
+		var badge := _label(row, "[%s]" % info[0], Rect2(14,10,36,25), 15, tint, HORIZONTAL_ALIGNMENT_CENTER)
+		badge.add_theme_stylebox_override("normal", _style(Color("173145"), 5))
+		var caption := _label(row, upper, Rect2(58,10,150,25), 15, TEXT)
 		caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		caption.clip_text = true
-		_label(row, "", Rect2(202,10,112,25), 15, TEXT, HORIZONTAL_ALIGNMENT_RIGHT).name = "Value"
-		_bar(row, Rect2(16,44,298,9), CYAN).name = "Gauge"
+		var readout := _label(row, "", Rect2(210,10,144,25), 14, TEXT, HORIZONTAL_ALIGNMENT_RIGHT)
+		readout.name = "Value"
+		readout.clip_text = true
+		_bar(row, Rect2(16,44,338,9), tint).name = "Gauge"
 	var limit := maxf(0.0, max_value) if is_finite(max_value) else 0.0
 	var amount := clampf(value, 0.0, limit) if is_finite(value) else 0.0
 	var gauge: ProgressBar = row.get_node("Gauge")
+	var readout: Label = row.get_node("Value")
+	if gauge.max_value == limit and gauge.value == amount and not readout.text.is_empty():
+		return
 	gauge.max_value = limit
 	gauge.value = amount
-	row.get_node("Value").text = "%s / %s" % [String.num(amount, 2).trim_suffix(".0"), String.num(limit, 2).trim_suffix(".0")]
+	var percent := roundi(100.0 * amount / limit) if limit > 0 else 0
+	readout.text = "%s / %s (%d%%)" % [String.num(amount, 2).trim_suffix(".0"), String.num(limit, 2).trim_suffix(".0"), percent]
 
 
 func hide_meter(meter_name: String) -> void:
@@ -364,6 +510,11 @@ func hide_meter(meter_name: String) -> void:
 func typed_prompt(question: String) -> void:
 	if not $Prompt.visible:
 		_previous_mouse = Input.mouse_mode
+		if is_instance_valid(player):
+			_prompt_player = player
+			_was_locked = player.movement_locked
+			player.movement_locked = true
+			player.combat.hold_block(false)
 	_question = question
 	$Prompt/Center/Card/Form/Question.text = question
 	_answer.clear()
@@ -388,7 +539,16 @@ func cancel_typed_prompt() -> void:
 	_answer.release_focus()
 	_answer.clear()
 	_question = ""
+	if is_instance_valid(_prompt_player):
+		_prompt_player.movement_locked = _was_locked
+	_prompt_player = null
 	Input.mouse_mode = _previous_mouse
+
+
+func _input(event: InputEvent) -> void:
+	if $Prompt.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		cancel_typed_prompt()
 
 
 func show_toast(text: String) -> void:
@@ -446,6 +606,7 @@ func _process(delta: float) -> void:
 		if body and body.is_node_ready() and not body.is_queued_for_deletion():
 			bind_player(body)
 	vitals.visible = is_instance_valid(player) and player.is_inside_tree() and not player.is_queued_for_deletion()
+	_update_power(delta)
 	network.visible = vitals.visible
 	$Layout/Wallet.visible = vitals.visible
 	$Offline.visible = vitals.visible and player.combat.reboot_left > 0
@@ -507,7 +668,8 @@ func _update_feedback(delta: float) -> void:
 func _update_player(delta: float) -> void:
 	var combat := player.combat
 	var stats := player.stats
-	shards.text = "%d DATA SHARDS    /    [P] UPGRADE" % stats.data_shards
+	shards.text = "◆ %d SHARDS   /   [P] UPGRADE" % stats.data_shards
+	_combo.text = "COMBO  ×%d" % combat.combo_step
 	if $Offline.visible:
 		countdown.text = "SYSTEM REBOOTING...    %.1f s" % combat.reboot_left
 		reboot_bar.value = 1.0 - combat.reboot_left / combat.REBOOT_TIME
