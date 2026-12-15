@@ -1,7 +1,9 @@
 extends Control
 
-signal selected(id: int)
-signal campaign_selected()
+signal selected(id: int) # Used by MissionResult, which extends this script.
+signal play_requested()
+signal quick_play_requested(level_id: String)
+signal reset_progress_requested()
 
 const DATA = preload("res://game/missions/mission_data.gd")
 const GOLD := Color("f5e618")
@@ -9,43 +11,52 @@ const INK := Color("0a0c0f")
 const PAPER := Color("f3f4f0")
 const MUTED := Color("b1b7bf")
 const PANEL := Color("191d23")
+# One line each: on-screen lesson text never runs longer than a line.
+const QUICK_PLAY := [
+	{"id": "level_1_cpu", "node": "QuickCPU", "tag": "CPU", "title": "Core City", "line": "Big cores, small cores. One switch."},
+	{"id": "level_2_gpu", "node": "QuickGPU", "tag": "GPU", "title": "Pixel Studio", "line": "Hit hundreds at once. Paint it back."},
+	{"id": "level_3_npu", "node": "QuickNPU", "tag": "NPU", "title": "Neural Garden", "line": "See their next move before it lands."},
+]
 var _requests: Array[HTTPRequest] = []
 var _audio_button: Button
 var _face := SystemFont.new()
+var _quick_tiles: Array[Button] = []
 
 
 func _ready() -> void:
 	_face.font_names = PackedStringArray(["Arial Black", "Arial"])
 	_label("AEGIS", 138, 155, 152, PAPER, true)
 	_label("G U A R D I A N    P R O T O C O L", 149, 347, 28, GOLD, true)
-	var play := _button("PLAY: UNLOCK PROTOCOL (v3)", 146, 516, 736, 118, campaign_selected.emit)
-	play.name = "PlayCampaign"
-	var classic := _button("Classic Arena (v2)", 146, 652, 736, 90, _classic.bind(true))
-	classic.name = "ClassicArena"
-	var reset := _button("Reset v3 Progress", 146, 760, 736, 76, _confirm_reset)
+	var play := _button("PLAY", 146, 516, 736, 118, play_requested.emit)
+	play.name = "Play"
+	play.add_theme_font_size_override("font_size", 40)
+	var quick := _button("QUICK PLAY", 146, 652, 736, 90, _show_quick_play.bind(true))
+	quick.name = "QuickPlay"
+	quick.add_theme_font_size_override("font_size", 28)
+	var reset := _button("Reset Progress", 146, 760, 736, 76, _confirm_reset)
 	reset.name = "ResetProgress"
-	var back := _button("‹  Back", 146, 423, 200, 68, _classic.bind(false))
+	var back := _button("‹  Back", 146, 423, 200, 68, _show_quick_play.bind(false))
 	back.name = "Back"
-	for id in range(1, 4):
-		var mission: Dictionary = DATA.MISSIONS[id]
-		var y := 516 + (id - 1) * 136
-		var button := _button("", 146, y, 736, 118, selected.emit.bind(id))
-		button.name = "Mission%d" % id
-		button.accessibility_name = mission.title
-		var number := _label("%02d" % id, 22, 29, 38, GOLD, true, button)
-		var heading := _label(mission.title, 110, 15, 29, PAPER, true, button)
-		var brief := _label(mission.briefing, 110, 62, 19, MUTED, false, button)
+	for i in QUICK_PLAY.size():
+		var preset: Dictionary = QUICK_PLAY[i]
+		var button := _button("", 146, 516 + i * 136, 736, 118, quick_play_requested.emit.bind(preset.id))
+		button.name = preset.node
+		button.accessibility_name = "%s: %s" % [preset.tag, preset.title]
+		var tag := _label(preset.tag, 22, 29, 38, GOLD, true, button)
+		var heading := _label(preset.title, 130, 15, 29, PAPER, true, button)
+		var line := _label(preset.line, 130, 62, 19, MUTED, false, button)
 		var arrow := _label("›", 682, 17, 48, GOLD, false, button)
 		var update := func():
 			var active := button.has_focus() or button.is_hovered()
-			for label in [number, heading, brief, arrow]:
+			for label in [tag, heading, line, arrow]:
 				label.modulate = INK if active else Color.WHITE
 		for event in [button.focus_entered, button.focus_exited, button.mouse_entered, button.mouse_exited]:
 			event.connect(update)
-	_classic(false)
+		_quick_tiles.append(button)
 	_audio_button = _button("", 146, 963, 236, 65, _toggle_audio)
 	_audio_text()
 	_button("Quit", 402, 963, 154, 65, get_tree().quit)
+	_show_quick_play(false)
 	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://contract/config.json"))
 	_badge("Predictor", config.predictor_port, 149)
 	_badge("Narrator", config.narrator_port, 485)
@@ -57,29 +68,41 @@ func _ready() -> void:
 	_poll()
 
 
-func _classic(enabled: bool) -> void:
-	$PlayCampaign.visible = not enabled
-	$ClassicArena.visible = not enabled
-	$ResetProgress.visible = not enabled and (Progress.unlocked.values().has(true) or Progress.sides_done.values().has(true) or Progress.secret_unlocked)
-	$Back.visible = enabled
-	for id in range(1, 4):
-		get_node("Mission%d" % id).visible = enabled
-	if enabled:
-		$Mission1.grab_focus()
+func is_quick_play_open() -> bool:
+	return not _quick_tiles.is_empty() and _quick_tiles[0].visible
+
+
+func refresh() -> void:
+	_show_quick_play(is_quick_play_open())
+
+
+func _show_quick_play(open: bool) -> void:
+	$Play.visible = not open
+	$QuickPlay.visible = not open
+	$ResetProgress.visible = not open and Progress.has_any_progress()
+	$Back.visible = open
+	for tile in _quick_tiles:
+		tile.visible = open
+	if open:
+		_quick_tiles[0].grab_focus()
 	else:
-		$PlayCampaign.grab_focus()
+		$Play.grab_focus()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Gamepad B / Escape closes the Quick Play panel. Subclasses never build tiles.
+	if is_quick_play_open() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_show_quick_play(false)
 
 
 func _confirm_reset() -> void:
 	var dialog := ConfirmationDialog.new()
-	dialog.title = "Reset v3 Progress"
-	dialog.dialog_text = "Erase all campaign unlocks and replay the opening briefing?"
+	dialog.title = "Reset Progress"
+	dialog.dialog_text = "Erase unlocks, stars, scrap and cards, and replay the intro?"
 	dialog.ok_button_text = "Reset"
 	add_child(dialog)
-	dialog.confirmed.connect(func():
-		Progress.reset_progress(true)
-		_classic(false)
-	)
+	dialog.confirmed.connect(reset_progress_requested.emit)
 	dialog.visibility_changed.connect(func():
 		if not dialog.visible:
 			dialog.queue_free()

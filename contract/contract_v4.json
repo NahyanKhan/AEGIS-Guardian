@@ -1,0 +1,123 @@
+{
+	"version": "4.0.0",
+	"contract_version": 4,
+	"protocol_version": 2,
+	"compatibility": "Additive extensions. Preserve all v1, v2 and v3 messages, fields, signals and map markers. Callers must guard every v4 addition with has_method() or has_signal() until Person A lands task A1.",
+	"owners": {
+		"power_mode_additions": "Person A (game/autoload/PowerMode.gd)",
+		"game_events_additions": "Person A (game/autoload/GameEvents.gd)",
+		"enemy_ids": "Person A (game/autoload/EnemyFactory.gd)",
+		"maps": "Person B (game/world/maps/, game/cinematics/)",
+		"quick_play_presets": "Person B (game/Main.gd, game/menus/MainMenu.gd, game/autoload/Progress.gd)"
+	},
+	"power_mode_additions": {
+		"node_path": "/root/PowerMode",
+		"properties": {
+			"form": {
+				"type": "String",
+				"values": ["p", "e"],
+				"description": "CPU form. p is the Performance form, e is the Efficient form. Toggled with Q."
+			}
+		},
+		"methods": [
+			"arc_burst()",
+			"sixth_sense()",
+			"core_ultra_combo()"
+		],
+		"optional_methods": [
+			"prepare_quick_play(level_id: String)"
+		],
+		"signals": [
+			"form_switched(form: String)",
+			"burst_hits(count: int)",
+			"perfect_dodge()",
+			"combo_fired()"
+		],
+		"keys": {
+			"form_switch": "Q",
+			"arc_burst": "E",
+			"sixth_sense": "R",
+			"core_ultra_combo": "Q + E + R"
+		}
+	},
+	"game_events_additions": {
+		"node_path": "/root/GameEvents",
+		"signals": [
+			"photo_stolen(id)",
+			"photo_saved(id)",
+			"paint_progress(pct: float)",
+			"fan_spun(id)",
+			"stars_awarded(level: String, n: int)",
+			"scrap_earned(n: int)"
+		]
+	},
+	"enemy_ids": [
+		"spam_bug",
+		"lag_brute",
+		"freeze_bomber",
+		"boss_loading_lord",
+		"grey_out",
+		"blur_brute",
+		"pixel_sniper",
+		"boss_lagzilla",
+		"copycat",
+		"photo_thief",
+		"guess_bot",
+		"boss_cloud_crusher",
+		"glitch_patrol"
+	],
+	"maps": [
+		"intro",
+		"hub",
+		"level_1_cpu",
+		"level_2_gpu",
+		"level_3_npu",
+		"level_4_final",
+		"side_thermal"
+	],
+	"map_titles": {
+		"intro": "The Scrap Shop",
+		"hub": "Inside the Laptop",
+		"level_1_cpu": "CPU: Core City",
+		"level_2_gpu": "GPU: Pixel Studio",
+		"level_3_npu": "NPU: Neural Garden",
+		"level_4_final": "The Street Showdown",
+		"side_thermal": "Meltdown"
+	},
+	"quick_play_presets": [
+		"level_1_cpu",
+		"level_2_gpu",
+		"level_3_npu"
+	],
+	"progress_additions": {
+		"persisted": {
+			"scrap": "int, never negative",
+			"level_stars": "Dictionary level_id -> best stars 1..3",
+			"owned_upgrades": "Array[String]",
+			"active_paint": "String, default \"default\"",
+			"collected_cards": "Array[String], no duplicates"
+		},
+		"session_only": {
+			"quick_play_mode": "bool, never saved",
+			"quick_play_level": "String, never saved"
+		},
+		"methods": [
+			"add_scrap(amount: int)",
+			"set_level_stars(level_id: String, stars: int)",
+			"collect_card(card_id: String)",
+			"start_quick_play(level_id: String)",
+			"end_quick_play()"
+		]
+	},
+	"flow": {
+		"play": "OpeningCinematic when Progress.intro_watched is false, then hub",
+		"quick_play": "Main.start_quick_play(level_id) -> Progress.start_quick_play(level_id) -> PowerMode.prepare_quick_play(level_id) if present -> LevelLoader.go_to(level_id)",
+		"quick_play_exit": "In Quick Play, LevelLoader.go_to(\"hub\") emits LevelLoader.quick_play_exit_requested and Main returns to the main menu instead of loading the hub"
+	},
+	"guardrails": [
+		"No rival brand names.",
+		"No fabricated hardware numbers. Proof moments show live readings only.",
+		"Never claim rivals lack an NPU.",
+		"No on-screen lesson text longer than one line."
+	]
+}

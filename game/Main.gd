@@ -9,6 +9,7 @@ const OPENING = preload("res://game/cinematics/OpeningCinematic.tscn")
 const PLAYER_PATH := "res://Player.tscn"
 const HUD_PATH := "res://game/ui/CombatHUD.tscn"
 const ALLY_PATH := "res://game/allies/AllyLegacy.tscn"
+const QUICK_PLAY_LEVELS: Array[String] = ["level_1_cpu", "level_2_gpu", "level_3_npu"]
 
 var _arena: Node3D
 var _layer := CanvasLayer.new()
@@ -24,6 +25,7 @@ func _ready() -> void:
 	add_child(_layer)
 	MissionManager.mission_completed.connect(_won)
 	MissionManager.mission_failed.connect(_lost)
+	LevelLoader.quick_play_exit_requested.connect(_menu)
 	_menu()
 
 
@@ -55,20 +57,47 @@ func _leave_arena() -> void:
 
 func _menu() -> void:
 	_leave_arena()
+	_layer.layer = 100
 	if LevelLoader.get_current_map_node():
 		MissionManager.stop_campaign_story()
 		await LevelLoader.unload_current_map()
+	Progress.end_quick_play()
 	var menu := _show(MENU)
-	menu.connect("selected", _start)
-	menu.connect("campaign_selected", _campaign)
+	menu.connect("play_requested", start_campaign)
+	menu.connect("quick_play_requested", start_quick_play)
+	menu.connect("reset_progress_requested", _reset_progress)
 
 
-func _campaign() -> void:
+func _reset_progress() -> void:
+	Progress.reset_progress(true)
+	if _screen and _screen.has_method("refresh"):
+		_screen.call("refresh")
+
+
+## Single v4 flow: the intro on first play, then the hub.
+func start_campaign() -> void:
+	Progress.end_quick_play()
 	if Progress.intro_watched:
 		_hub()
 	else:
 		_layer.layer = 50 # Keep the radio captions above the briefing.
 		_show(OPENING).connect("cinematic_finished", _hub, CONNECT_ONE_SHOT)
+
+
+## Store demo entry: one chip level straight from the menu.
+func start_quick_play(level_id: String) -> void:
+	if level_id not in QUICK_PLAY_LEVELS or LevelLoader.is_loading or not LevelLoader.has_map(level_id):
+		push_warning("Quick Play unavailable for " + level_id)
+		return
+	_leave_arena()
+	_layer.layer = 100
+	_clear_screen()
+	Progress.start_quick_play(level_id)
+	var power := get_node_or_null("/root/PowerMode")
+	if power and power.has_method("prepare_quick_play"):
+		power.call("prepare_quick_play", level_id)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	LevelLoader.go_to(level_id)
 
 
 func _hub() -> void:

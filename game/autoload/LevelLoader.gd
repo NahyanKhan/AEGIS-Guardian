@@ -3,6 +3,8 @@ extends Node3D
 signal map_loaded(map_id: String)
 signal map_unloading(map_id: String)
 signal load_progress_changed(map_id: String, ratio: float)
+## Quick Play has no hub: a level's "return to hub" lands back on the main menu.
+signal quick_play_exit_requested(from_map_id: String)
 
 const SCREEN = preload("res://game/menus/LoadingScreen.gd")
 
@@ -74,6 +76,10 @@ func _fail(message: String) -> void:
 func go_to(map_id: String, host_parent: Node = null) -> void:
 	if is_loading:
 		push_warning("LevelLoader is busy. Ignoring " + map_id)
+		return
+	var progress := get_node_or_null("/root/Progress")
+	if map_id == "hub" and progress and progress.get("quick_play_mode") == true:
+		quick_play_exit_requested.emit(current_map_id)
 		return
 	if not has_map(map_id):
 		push_error("LevelLoader: unknown or missing scene for " + map_id)

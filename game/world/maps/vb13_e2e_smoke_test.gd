@@ -43,10 +43,11 @@ func _pause() -> bool:
 
 
 func _campaign():
-	main._screen.get_node("ClassicArena").pressed.emit()
-	_check(main._screen.get_node("Mission1").visible, "Classic mission list")
+	_check(main._screen.get_node_or_null("ClassicArena") == null, "No classic split")
+	main._screen.get_node("QuickPlay").pressed.emit()
+	_check(main._screen.get_node("QuickCPU").visible, "Quick Play tiles")
 	main._screen.get_node("Back").pressed.emit()
-	main._screen.get_node("PlayCampaign").pressed.emit()
+	main._screen.get_node("Play").pressed.emit()
 	if not _check(main._screen.has_signal("cinematic_finished"), "Opening"):
 		return
 	_press(KEY_SPACE)
@@ -116,7 +117,7 @@ func _campaign():
 	await process_frame
 	if not _check(loader.current_map_id == "" and main._screen.get_node("ResetProgress").visible, "Menu after unload"):
 		return
-	main._screen.get_node("PlayCampaign").pressed.emit()
+	main._screen.get_node("Play").pressed.emit()
 	if not await _arrived("hub") or not _pause():
 		return false
 	main._screen.menu.emit()
